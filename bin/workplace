@@ -5,7 +5,7 @@ set -o nounset -o pipefail
 shopt -s nullglob dotglob globstar
 unset TMUX TMUX_PANE
 
-if (( BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 2) )); then
+if ((BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 2))); then
   printf '%s\n' "workplace: bash ${BASH_VERSION} found; 5.2 or later is needed" >&2
   exit 2
 fi
@@ -57,7 +57,9 @@ warn() {
   fi
   printf '%s\n' "workplace: $*" >&2
 }
-die() { warn "$1"; exit "${2:-1}"; }
+die() {
+  warn "$1"; exit "${2:-1}"
+}
 
 source_dir=${BASH_SOURCE[0]}
 case $source_dir in
@@ -72,14 +74,14 @@ version_key() {
   [[ $1 =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?([a-z]?)$ ]] || return 1
   local letter=0 patch=${BASH_REMATCH[4]:-0}
   [[ -n ${BASH_REMATCH[5]} ]] && printf -v letter '%d' "'${BASH_REMATCH[5]}"
-  printf '%s\n' "$(( 10#${BASH_REMATCH[1]} * 1000000000 + 10#${BASH_REMATCH[2]} * 1000000 + 10#$patch * 1000 + letter ))"
+  printf '%s\n' "$((10#${BASH_REMATCH[1]} * 1000000000 + 10#${BASH_REMATCH[2]} * 1000000 + 10#$patch * 1000 + letter))"
 }
 
 at_least() {
   local have want
   have=$(version_key "$1") || return 1
   want=$(version_key "$2") || return 1
-  (( have >= want ))
+  ((have >= want))
 }
 
 version_of() {
@@ -143,7 +145,7 @@ jq_message() {
 }
 
 json_list() {
-  if (( $# )); then
+  if (($#)); then
     printf '%s\0' "$@" | jq -R -s -c 'split("\u0000")[:-1]'
   else
     printf '%s\n' '[]'
@@ -156,7 +158,7 @@ plan_report() {
     || die "the plan is not JSON that jq can read: $report"
   [[ -n $report ]] || die "the plan $plan is empty"
   mapfile -t errors < <(jq -r '.errors[]' <<< "$report")
-  if (( ${#errors[@]} )); then
+  if ((${#errors[@]})); then
     printf '%s\n' "${errors[@]/#/workplace: }" >&2
     exit 1
   fi
@@ -190,9 +192,9 @@ collect_facts() {
   local -a fields
   for path in "$@"; do
     mapfile -d '' -t fields < <(QUOTING_STYLE=literal stat --printf '%F\0%a\0%u\0%N\0' -- "$path" 2> /dev/null)
-    (( ${#fields[@]} == 4 )) || continue
+    ((${#fields[@]} == 4)) || continue
     type=${fields[0]} mode=${fields[1]} uid=${fields[2]} named=${fields[3]}
-    while (( ${#mode} < 4 )); do mode=0$mode; done
+    while ((${#mode} < 4)); do mode=0$mode; done
     printf '%s\0%s\0%s\0' exists "$path" ""
     [[ $type == directory ]] && printf '%s\0%s\0%s\0' directory "$path" ""
     [[ $type == "symbolic link" ]] && printf '%s\0%s\0%s\0' symlink "$path" "${named#"$path -> "}"
@@ -276,8 +278,10 @@ work_dir() {
 assemble() {
   local into=$1 file=$clone/workplace.json problems line relative=""
   [[ -f $file && ! -L $file ]] || die "$file is missing; the clone of a workplace holds workplace.json" 2
-  if [[ $clone == "$root" ]]; then relative=""
-  elif [[ $root == / ]]; then relative=${clone#/}
+  if [[ $clone == "$root" ]]; then
+    relative=""
+  elif [[ $root == / ]]; then
+    relative=${clone#/}
   else relative=${clone#"$root"/}; fi
   problems=$(jq -r -L "$tool/libexec" --arg root "$root" --arg relative "$relative" --arg base "${clone##*/}" 'include "table";
     def separator: test(" : ") or startswith(": ") or endswith(" :");
@@ -344,11 +348,11 @@ assemble() {
   # Each floor's seven members, NUL-separated, so that an empty word keeps its place and a backslash is not
   # doubled, as a tab-separated line would do; floors holds the index of each floor's first member.
   mapfile -d '' -t floor_words < <(jq --raw-output0 '.floors[]? | .key, .name, .houses, (if .enforced then "enforced" else "unenforced" end), .socket, .conf, .smallest' "$file")
-  for (( line = 0; line < ${#floor_words[@]}; line += 7 )); do floors+=("$line"); done
+  for ((line = 0; line < ${#floor_words[@]}; line += 7)); do floors+=("$line"); done
   assembled_root_rule=root-two-lines-v1
-  (( ${#floors[@]} )) && assembled_root_rule=root-floors-v1
+  ((${#floors[@]})) && assembled_root_rule=root-floors-v1
   assembled_name=default
-  if (( ${#floors[@]} )) || [[ $(jq -r '.socket // ""' "$file") != default ]]; then
+  if ((${#floors[@]})) || [[ $(jq -r '.socket // ""' "$file") != default ]]; then
     assembled_name=$(derive_name sha256-path-prefix12-v1) || die "cannot derive the workplace's name" 2
   fi
   local declarations=$into/LanguageDeclarations.typify layer path content size at=1 i language
@@ -361,30 +365,30 @@ assemble() {
     content=""
     IFS= read -r -d '' content < "$path" || :
     size=$(stat -c %s -- "$path") || die "cannot read $path" 2
-    (( ${#content} == size )) || die "the layer $layer holds a NUL byte" 2
+    ((${#content} == size)) || die "the layer $layer holds a NUL byte" 2
     [[ $content != $'\xef\xbb\xbf'* ]] || die "the layer $layer begins with a byte-order mark, and the assembler does not convert it" 2
     [[ $content != *$'\r'* ]] || die "the layer $layer has CR line ends, and the assembler does not convert them" 2
     [[ $content == *$'\n' ]] || die "the layer $layer does not end with a newline" 2
     mapfile -t lines <<< "${content%$'\n'}"
     [[ ${lines[0]} == '#lang typify' ]] || die "the layer $layer does not begin with the header #lang typify" 2
-    for (( i = 1; i < ${#lines[@]}; i++ )); do
+    for ((i = 1; i < ${#lines[@]}; i++)); do
       [[ ${lines[i]} =~ ^declare[[:space:]]*:[[:space:]]*(.*[^[:space:]])[[:space:]]*$ ]] || continue
       language=${BASH_REMATCH[1]}
       [[ -z ${declared[$language]+x} ]] \
-        || die "the language $language is declared twice: at ${declared[$language]} and at $layer:$(( i + 1 ))" 2
-      declared[$language]=$layer:$(( i + 1 ))
+        || die "the language $language is declared twice: at ${declared[$language]} and at $layer:$((i + 1))" 2
+      declared[$language]=$layer:$((i + 1))
     done
-    if (( ${#lines[@]} > 1 )); then
+    if ((${#lines[@]} > 1)); then
       printf '%s\n' "${lines[@]:1}" >> "$declarations" || die "cannot write $declarations" 2
     fi
-    assembled_map=$(jq -c --arg s "$layer" --argjson a "$(( at + 1 ))" --argjson n "$(( ${#lines[@]} - 1 ))" \
+    assembled_map=$(jq -c --arg s "$layer" --argjson a "$((at + 1))" --argjson n "$((${#lines[@]} - 1))" \
       '. + [{source: $s, source_start_line: 2, assembled_start_line: $a, line_count: $n}]' <<< "$assembled_map")
-    at=$(( at + ${#lines[@]} - 1 ))
+    at=$((at + ${#lines[@]} - 1))
   done
   [[ -d $clone/programs && ! -L $clone/programs ]] || die "$clone/programs is missing; the clone holds its programs there" 2
   local fkey fname fhouses fenforced fsocket fconf fsmallest
   local -a floor_confs=()
-  if (( ${#floors[@]} )); then
+  if ((${#floors[@]})); then
     [[ ! -e $clone/tmux.conf && ! -L $clone/tmux.conf ]] || die "tmux.conf stands in the clone beside floors: each floor names its own file" 2
     for line in "${floors[@]}"; do
       fkey=${floor_words[line]} fconf=${floor_words[line + 5]}
@@ -400,7 +404,7 @@ assemble() {
     if [[ -d $path ]]; then
       [[ -r $path && -x $path ]] || die "the directory ${path#"$clone"/} cannot be read" 2
       inside=("$path"/*)
-      [[ $path == "$clone/programs/" ]] || (( ${#inside[@]} )) \
+      [[ $path == "$clone/programs/" ]] || ((${#inside[@]})) \
         || die "${path#"$clone"/} is an empty directory; git carries none, so a plan made with it could not be made again from the clone" 2
       continue
     fi
@@ -411,16 +415,18 @@ assemble() {
     [[ $content != *$'\r'* ]] || die "the program ${path#"$clone"/} has CR line ends, and the assembler does not convert them" 2
     programs+=("${path#"$clone"/}")
   done
-  (( ${#programs[@]} )) || die "$clone/programs holds no program" 2
+  ((${#programs[@]})) || die "$clone/programs holds no program" 2
   local conf
   from_root() {
-    if [[ $clone == "$root" ]]; then printf '%s\n' "$1"
-    elif [[ $root == / ]]; then printf '%s\n' "${clone#/}/$1"
+    if [[ $clone == "$root" ]]; then
+      printf '%s\n' "$1"
+    elif [[ $root == / ]]; then
+      printf '%s\n' "${clone#/}/$1"
     else printf '%s\n' "${clone#"$root"/}/$1"; fi
   }
   conf=$(from_root tmux.conf)
   local -a root_lines=("workdir : $root")
-  if (( ${#floors[@]} )); then
+  if ((${#floors[@]})); then
     root_lines+=("workplace : $assembled_name")
     for line in "${floors[@]}"; do
       fkey=${floor_words[line]} fname=${floor_words[line + 1]} fhouses=${floor_words[line + 2]} fenforced=${floor_words[line + 3]}
@@ -436,11 +442,12 @@ assemble() {
   printf '%s\n' "${root_lines[@]}" > "$into/tree/ROOT.typify" || die "cannot write the root program" 2
   local -a inputs
   mapfile -d '' -t inputs < <(printf '%s\0' "${programs[@]}" | jq -R -s --raw-output0 'split("\u0000")[:-1] | sort[]')
-  if (( ${#floors[@]} )); then inputs=(workplace.json "${layers[@]}" "${inputs[@]}" "${floor_confs[@]}")
+  if ((${#floors[@]})); then
+    inputs=(workplace.json "${layers[@]}" "${inputs[@]}" "${floor_confs[@]}")
   else inputs=(workplace.json "${layers[@]}" "${inputs[@]}" tmux.conf); fi
   assembled_inputs=$(for path in "${inputs[@]}"; do
-      printf '%s\0%s\0' "$path" "$(sha_of "$clone/$path")" || exit 1
-    done | jq -R -s -c 'split("\u0000")[:-1] | [range(0; length; 2) as $i | {path: .[$i], sha256: .[$i + 1]}]') \
+    printf '%s\0%s\0' "$path" "$(sha_of "$clone/$path")" || exit 1
+  done | jq -R -s -c 'split("\u0000")[:-1] | [range(0; length; 2) as $i | {path: .[$i], sha256: .[$i + 1]}]') \
     || die "cannot hash the inputs" 2
   assembled_generated=$(jq -n -c --arg d "$(sha_of "$declarations")" --arg r "$(sha_of "$into/tree/ROOT.typify")" \
     '[{path: "LanguageDeclarations.typify", sha256: $d}, {path: "tree/ROOT.typify", sha256: $r}]')
@@ -455,7 +462,7 @@ refuse_unfolded() {
   mapfile -t faults < <(jq -r '.programs[] | (.plan // [])[] | (if type == "object" then .term else . end)
     | select(type == "array" and .[0] == "floor" and .[4] == "enforced")
     | "the floor \(.[1]) is enforced, and the plan holds no fold term: an enforced floor'"'"'s rooms are folded from statements, and the plan'"'"'s view cell, which gives each seat rows of its own, is refused there (5.129 point 4)"' "$1")
-  (( ${#faults[@]} == 0 )) && return 0
+  ((${#faults[@]} == 0)) && return 0
   printf 'workplace: %s\n' "${faults[@]}" >&2
   return 1
 }
@@ -464,7 +471,7 @@ refuse_clone() {
   local -a faults
   mapfile -t faults < <(jq -r -L "$tool/libexec" --arg root "$root" --arg clone "$clone" --slurpfile b "$tool/host/binding.json" \
     'include "table"; joined($b[0]; $root) | clone_problems($b[0]; $clone)' "$1")
-  (( ${#faults[@]} == 0 )) && return 0
+  ((${#faults[@]} == 0)) && return 0
   printf 'workplace: %s\n' "${faults[@]}" >&2
   return 1
 }
@@ -483,7 +490,9 @@ refuse_rows() {
     | clone_row_problems($b[0]; $plan; $v[0]; $clone), runtime_row_problems($b[0]; $plan; $v[0]; $runtime),
       (if $given == "yes" then given_problems($b[0]; $plan; $v[0]) else empty end),
       (if ($v[0].records.chain? // null) != null then chain_mask_problems($b[0]; $plan; $v[0]; $masks) else empty end)' "$plan") \
-    || { warn "cannot read $plan for the rows at the clone"; return 1; }
+    || {
+      warn "cannot read $plan for the rows at the clone"; return 1
+    }
   [[ -z $found ]] && return 0
   mapfile -t faults <<< "$found"
   printf 'workplace: %s\n' "${faults[@]}" >&2
@@ -497,7 +506,9 @@ refuse_terms() {
     include "table";
     joined($b[0]; $root) | key_problems($b[0]), name_problems($b[0]), unique_problems($b[0]), mail_problems($b[0]; $clone),
       (if any(plan_terms[]; .term[0] == ($b[0].structure.floors.floor // "")) then structure_problems($b[0]) else floors_problems($b[0]), count_problems($b[0]) end)' "$1") \
-    || { warn "cannot read $1 for its keys, its names and its mail path"; return 1; }
+    || {
+      warn "cannot read $1 for its keys, its names and its mail path"; return 1
+    }
   [[ -z $found ]] && return 0
   mapfile -t faults <<< "$found"
   printf 'workplace: %s\n' "${faults[@]}" >&2
@@ -507,7 +518,7 @@ refuse_terms() {
 refuse_paths() {
   local -a faults
   mapfile -t faults < <(jq -r -L "$tool/libexec" --slurpfile b "$tool/host/binding.json" 'include "table"; path_problems($b[0])' "$1")
-  (( ${#faults[@]} == 0 )) && return 0
+  ((${#faults[@]} == 0)) && return 0
   printf 'workplace: %s\n' "${faults[@]}" >&2
   return 1
 }
@@ -517,14 +528,14 @@ fold_plan() {
     || die "the fold cannot read $1: $folded" 2
   local -a errors
   mapfile -t errors < <(jq -r '.errors[]?' <<< "$folded")
-  if (( ${#errors[@]} == 0 )); then
+  if ((${#errors[@]} == 0)); then
     local pattern where
     while IFS= read -r -d '' pattern && IFS= read -r -d '' where; do
       [[ "" =~ $pattern ]] 2> /dev/null
-      (( $? == 2 )) && errors+=("$where: the wake's pattern $(jq -rn --arg p "$pattern" '$p | tojson') is not an extended regular expression that the frame's bash reads")
+      (($? == 2)) && errors+=("$where: the wake's pattern $(jq -rn --arg p "$pattern" '$p | tojson') is not an extended regular expression that the frame's bash reads")
     done < <(jq --raw-output0 '.report.wakes[]? | .pattern, ([.origins[] | "\(.path // "?"):\(.line // "?")"] | join(", "))' <<< "$folded")
   fi
-  if (( ${#errors[@]} )); then
+  if ((${#errors[@]})); then
     printf '%s\n' "${errors[@]/#/workplace: the fold refuses: }" >&2
     return 1
   fi
@@ -612,13 +623,18 @@ physical_of() {
   physical=$p resolved=1
   if [[ -d $p ]]; then
     r=$(cd -P -- "$p" 2> /dev/null && pwd -P && printf .) || r=$(readlink -e -- "$p" && printf .) \
-      || { resolved=0; return 0; }
+      || {
+        resolved=0; return 0
+      }
     physical=${r%$'\n.'}
   else
     parent=${p%/*}
     [[ -z $parent ]] && parent=/
     if [[ $p == */* && -d $parent ]]; then
-      r=$(cd -P -- "$parent" 2> /dev/null && pwd -P && printf .) && { r=${r%$'\n.'}; physical=${r%/}/${p##*/}; }
+      r=$(cd -P -- "$parent" 2> /dev/null && pwd -P && printf .) && {
+        r=${r%$'\n.'}
+        physical=${r%/}/${p##*/}
+      }
     fi
   fi
 }
@@ -649,7 +665,6 @@ read_presence_of() {
   return 2
 }
 
-
 real_of() {
   local status
   if [[ -n $1 && ${alias_metadata_cache-0} == 1 && -n ${alias_real_status[$1]+set} ]]; then
@@ -679,7 +694,10 @@ presence_of() {
 }
 
 # Whether a mask is to be read: a directory that stands, or a path of which the rule cannot tell whether it stands.
-mask_stands() { [[ -d $1 ]] || { presence_of "$1"; (( $? == 2 )); }; }
+mask_stands() { [[ -d $1 ]] || {
+  presence_of "$1"
+  (($? == 2))
+}; }
 
 # The frame's own masks, which a view lays over its rows (C39, C52, C68, C73, C84), each as a path, its kind and its
 # name in a refusal, NUL-separated: the clone, R, the user's tmux socket directories, the journal's directories where a
@@ -740,7 +758,9 @@ refuse_closed_names_legacy() {
     joined($b[0]; $root)
     | .programs[]?.recorded[]? | select((.term | type) == "array" and .term[0] == "label" and .term[2] == "closed")
     | .term[1], (.origin | at)' "$plan")
-  wait "$!" || { warn "cannot read the plan's labels of closed in $plan"; return 1; }
+  wait "$!" || {
+    warn "cannot read the plan's labels of closed in $plan"; return 1
+  }
   # The first field is the chain, where one is kept, and the rows follow, four fields each.
   mapfile -d '' -t rows < <(jq -n --raw-output0 -L "$lib" --arg root "$root" --arg only "$only" --slurpfile b "$binding" \
     --slurpfile p "$plan" --slurpfile v "$view" '
@@ -754,13 +774,15 @@ refuse_closed_names_legacy() {
        | select($only == "" or (.key[0:3] | join("/")) == $only)
        | .key[3], .value[0], "\($names[.key[0:3] | tojson] // "?") (\(.key[0:3] | join("/")))",
          ([(.origins // [.origin // {}])[] | "\(.path // "?"):\(.line // "?")"] | join(", ")))')
-  wait "$!" || { warn "cannot read the views in $view"; return 1; }
+  wait "$!" || {
+    warn "cannot read the views in $view"; return 1
+  }
   chain=${rows[0]}
   rows=("${rows[@]:1}")
   # The rows' real paths are read with readlink and stat; where either is missing the rule can read no row, and says
   # so once (5.177 point 6).
   local tool
-  if (( ${#rows[@]} )); then
+  if ((${#rows[@]})); then
     for tool in readlink stat; do
       command -v "$tool" > /dev/null && continue
       warn "the rule on closed names reads the rows' real paths with readlink and stat, and $tool is not on PATH"
@@ -770,7 +792,7 @@ refuse_closed_names_legacy() {
   mapfile -d '' -t masks < <(frame_masks "$chain")
   # Each closed thing: its written path, its physical path, its kind (label, closed, beneath), and its name.
   local -a things=()
-  for (( c = 0; c + 1 < ${#closed[@]}; c += 2 )); do
+  for ((c = 0; c + 1 < ${#closed[@]}; c += 2)); do
     label=${closed[c]} lorigin=${closed[c + 1]}
     if [[ $label != /* ]]; then
       faults+=("$lorigin: the label of closed names $label, which is no absolute path once the binding joins it, so the rule cannot find it on the machine")
@@ -789,7 +811,7 @@ refuse_closed_names_legacy() {
         ;;
     esac
     physical_of "$label"
-    if (( ! resolved )); then
+    if ((! resolved)); then
       faults+=("$lorigin: the label of closed names $label, whose physical path the rule cannot tell, and a read that the rule cannot make is a refusal (5.177 point 6)")
       continue
     fi
@@ -799,14 +821,14 @@ refuse_closed_names_legacy() {
     fi
     things+=("$label" "$physical" label "closed by the label at $lorigin as $label")
   done
-  for (( c = 0; c + 2 < ${#masks[@]}; c += 3 )); do
+  for ((c = 0; c + 2 < ${#masks[@]}; c += 3)); do
     presence_of "${masks[c]}"
-    if (( $? == 2 )); then
+    if (($? == 2)); then
       faults+=("the frame's mask ${masks[c]}, ${masks[c + 2]}: the rule cannot tell whether it stands ($unread), and a read that the rule cannot make is a refusal (5.177 point 6)")
       continue
     fi
     physical_of "${masks[c]}"
-    if (( ! resolved )); then
+    if ((! resolved)); then
       faults+=("the frame's mask ${masks[c]}, ${masks[c + 2]}: the rule cannot tell its physical path, and a read that the rule cannot make is a refusal (5.177 point 6)")
       continue
     fi
@@ -814,7 +836,7 @@ refuse_closed_names_legacy() {
   done
   # Each row that is not hidden, read once: its real path where it stands, nothing where it does not, and a refusal
   # where the rule cannot tell whether it stands or where it leads.
-  for (( r = 0; r + 3 < ${#rows[@]}; r += 4 )); do
+  for ((r = 0; r + 3 < ${#rows[@]}; r += 4)); do
     row=${rows[r]} state=${rows[r + 1]} seat=${rows[r + 2]} origins=${rows[r + 3]}
     reals[r]=""
     [[ $state != hidden ]] || continue
@@ -832,18 +854,18 @@ refuse_closed_names_legacy() {
     fi
     reals[r]=$physical
   done
-  for (( c = 0; c + 3 < ${#things[@]}; c += 4 )); do
+  for ((c = 0; c + 3 < ${#things[@]}; c += 4)); do
     label=${things[c]} cphys=${things[c + 1]} kind=${things[c + 2]} name=${things[c + 3]}
-    for (( r = 0; r + 3 < ${#rows[@]}; r += 4 )); do
+    for ((r = 0; r + 3 < ${#rows[@]}; r += 4)); do
       row=${rows[r]} state=${rows[r + 1]} seat=${rows[r + 2]} origins=${rows[r + 3]}
       [[ -n ${reals[r]} ]] || continue
       rphys=${reals[r]}
       what=directory
       [[ -d $row ]] || what=file
-      if [[ $rphys == "$cphys" || $rphys == "$cphys"/* || ( $cphys == / && $rphys != / ) ]]; then
+      if [[ $rphys == "$cphys" || $rphys == "$cphys"/* || ($cphys == / && $rphys != /) ]]; then
         if [[ $kind != label ]] && [[ $row == "$label" || $row == "$label"/* ]]; then continue; fi
         faults+=("seat $seat: its row $row ($state, from $origins) is the $what $rphys, at or beneath $cphys, $name: no view holds a closed directory under another name (5.159 point 6)")
-      elif [[ ( $state == read-only || $state == read-write ) && ( $cphys == "$rphys"/* || ( $rphys == / && $cphys != / ) ) ]]; then
+      elif [[ ($state == read-only || $state == read-write) && ($cphys == "$rphys"/* || ($rphys == / && $cphys != /)) ]]; then
         rest=${cphys#"${rphys%/}"/}
         target=${row%/}/$rest
         covered=0
@@ -854,22 +876,21 @@ refuse_closed_names_legacy() {
         # another place than the fold did, which, with up, restart and exec held to the plan's root, is a view that is
         # not the fold's, such as a build changed by hand (5.177 point 6).
         if [[ $kind != label ]] && [[ $target == "$label" || $target == "$label"/* ]]; then covered=1; fi
-        for (( p = 0; ! covered && p + 3 < ${#rows[@]}; p += 4 )); do
+        for ((p = 0; ! covered && p + 3 < ${#rows[@]}; p += 4)); do
           [[ ${rows[p + 2]} == "$seat" ]] || continue
           case ${rows[p + 1]} in hidden | scratch | searchable-only) ;; *) continue ;; esac
           [[ ${rows[p]} == "${row%/}"/* ]] || continue
           [[ $target == "${rows[p]}" || $target == "${rows[p]}"/* ]] && covered=1
         done
-        (( covered )) && continue
+        ((covered)) && continue
         faults+=("seat $seat: its row $row ($state, from $origins) is the directory $rphys, which holds $cphys, $name, and would show it at $target, where no hidden, scratch or searchable-only row of the view, nor a mask, lies over it (5.159 point 6, 5.162 point 6)")
       fi
     done
   done
-  (( ${#faults[@]} )) || return 0
+  ((${#faults[@]})) || return 0
   printf 'workplace: %s\n' "${faults[@]}" >&2
   return 1
 }
-
 
 alias_path_facts() {
   local path status real kind link reason prefix tail item
@@ -882,11 +903,16 @@ alias_path_facts() {
     [[ ! -L $path ]] || link=true
     presence_of "$path"
     status=$?
-    if (( status == 0 )); then
-      if real_of "$path"; then real=$physical; status=present
-      else status=error; reason="cannot resolve its real path"; fi
+    if ((status == 0)); then
+      if real_of "$path"; then
+        real=$physical
+        status=present
+      else
+        status=error
+        reason="cannot resolve its real path"
+      fi
       if [[ -d $path ]]; then kind=directory; elif [[ -f $path ]]; then kind=file; else kind=other; fi
-    elif (( status == 2 )); then
+    elif ((status == 2)); then
       status=error reason=$unread
     else
       status=missing prefix=$path tail=""
@@ -898,12 +924,17 @@ alias_path_facts() {
         presence_of "$prefix"
         case $? in
           0)
-            if real_of "$prefix"; then real=${physical%/}/$tail
+            if real_of "$prefix"; then
+              real=${physical%/}/$tail
             else status=error reason="cannot resolve the existing prefix"; fi
             break
             ;;
-          1) if [[ -L $prefix ]]; then status=error reason="unresolvable symbolic link in prefix $prefix"; break; fi ;;
-          2) status=error reason=$unread; break ;;
+          1) if [[ -L $prefix ]]; then
+            status=error reason="unresolvable symbolic link in prefix $prefix"; break
+          fi ;;
+          2)
+            status=error reason=$unread; break
+            ;;
         esac
       done
     fi
@@ -932,31 +963,47 @@ refuse_alias_access() {
        runtime_faults: [runtime_row_problems($b[0]; ($p | .state[$spec.cell] = $rows);
          (($v[0] // {}) + {rows: $rows}); $runtime)],
        client_mail: (if $v[0].mail.clientKinds then $v[0].mail.path else null end),
-       chain: ($v[0].records.chain // "") }') || { warn "cannot read alias-access policy in $plan and $view"; return 1; }
-  [[ $(jq '[.rows[], .labels[], .keys[]] | length' <<< "$input") != 0 ]] || { alias_access_report='{"faults":[],"labelled":[]}'; return 0; }
+       chain: ($v[0].records.chain // "") }') || {
+    warn "cannot read alias-access policy in $plan and $view"; return 1
+  }
+  [[ $(jq '[.rows[], .labels[], .keys[]] | length' <<< "$input") != 0 ]] || {
+    alias_access_report='{"faults":[],"labelled":[]}'; return 0
+  }
   local -a masks=()
   mapfile -d '' -t masks < <(frame_masks "$(jq -r '.chain' <<< "$input")")
-  wait "$!" || { warn "cannot read alias-access masks"; return 1; }
+  wait "$!" || {
+    warn "cannot read alias-access masks"; return 1
+  }
   local client_mail
   client_mail=$(jq -r '.client_mail // empty' <<< "$input") || return 1
   [[ -z $client_mail ]] || masks+=("$client_mail" closed "the seat-private client mailboxes")
   input=$(jq -c --args '.masks = ([range(0; ($ARGS.positional | length); 3) as $i
     | {path: $ARGS.positional[$i], kind: $ARGS.positional[$i+1], name: $ARGS.positional[$i+2]}])' \
-    -- "${masks[@]}" <<< "$input") || { warn "cannot read alias-access masks"; return 1; }
+    -- "${masks[@]}" <<< "$input") || {
+    warn "cannot read alias-access masks"; return 1
+  }
   mapfile -d '' -t paths < <(jq --raw-output0 '[.rows[].key[3], .labels[].path, .keys[].path, .masks[].path] | unique[]' <<< "$input")
-  wait "$!" || { warn "cannot read alias-access paths"; return 1; }
+  wait "$!" || {
+    warn "cannot read alias-access paths"; return 1
+  }
   facts=$(alias_path_facts "${paths[@]}" | jq -Rsc '
     split("\u0000") | .[0:-1] as $a
     | if ($a | length) % 6 != 0 then error("incomplete path metadata") else
       [range(0; ($a | length); 6) as $i | {key: $a[$i], value:
         {real: $a[$i+1], status: $a[$i+2], kind: $a[$i+3], symlink: ($a[$i+4] == "true"), reason: $a[$i+5]}}] | from_entries end') \
-    || { warn "cannot inspect alias-access paths"; return 1; }
+    || {
+      warn "cannot inspect alias-access paths"; return 1
+    }
   result=$(jq -c --argjson facts "$facts" '.facts = $facts' <<< "$input" \
-    | jq -c -f "$lib/alias-access.jq") || { warn "cannot decide alias access"; return 1; }
+    | jq -c -f "$lib/alias-access.jq") || {
+    warn "cannot decide alias access"; return 1
+  }
   alias_access_report=$result
   mapfile -d '' -t faults < <(jq --raw-output0 '.faults[]' <<< "$result")
-  wait "$!" || { warn "cannot read alias-access verdict"; return 1; }
-  (( ${#faults[@]} == 0 )) && return 0
+  wait "$!" || {
+    warn "cannot read alias-access verdict"; return 1
+  }
+  ((${#faults[@]} == 0)) && return 0
   printf 'workplace: %s\n' "${faults[@]}" >&2
   return 1
 }
@@ -980,25 +1027,31 @@ held_by_nobody() {
   local -a queue=() closed=() rows=() starts=()
   local -A seen=()
   mapfile -d '' -t rows < <(jq --raw-output0 '[.rows[].key[3]] | unique[]' "$view")
-  rview=$(for path in "${rows[@]}"; do physical_of "$path"; printf '%s\0%s\0' "$path" "$physical"; done \
+  rview=$(for path in "${rows[@]}"; do
+    physical_of "$path"
+    printf '%s\0%s\0' "$path" "$physical"
+  done \
     | jq -R -s -c --slurpfile v "$view" '(split("\u0000")[:-1] | . as $l | [range(0; length; 2) | {key: $l[.], value: $l[. + 1]}] | from_entries) as $m
       | $v[0] | .rows |= map(.key[3] = ($m[.key[3]] // .key[3]))') || return 0
   mapfile -d '' -t closed < <(jq --raw-output0 -L "$tool/libexec" --arg root "$root" --slurpfile b "$tool/host/binding.json" '
     include "table";
     joined($b[0]; $root)
     | [.programs[]?.recorded[]? | select((.term | type) == "array" and .term[0] == "label" and .term[2] == "closed") | .term[1]] | unique[]' "$plan")
-  for c in "${!closed[@]}"; do physical_of "${closed[c]}"; closed[c]=$physical; done
+  for c in "${!closed[@]}"; do
+    physical_of "${closed[c]}"
+    closed[c]=$physical
+  done
   mapfile -d '' -t starts < <(jq --raw-output0 '[.rows[] | select(.value[0] == "searchable-only") | .key[3]] | unique[]' <<< "$rview")
   for path in "${starts[@]}"; do
     [[ -n ${seen[$path]+x} ]] && continue
     open=1
     for c in "${closed[@]}"; do [[ $path == "$c" || $path == "$c"/* ]] && open=0; done
-    (( open )) || continue
+    ((open)) || continue
     seen[$path]=1
     queue+=("$path")
   done
   local -a found=()
-  while (( ${#queue[@]} )); do
+  while ((${#queue[@]})); do
     path=${queue[0]}
     queue=("${queue[@]:1}")
     for child in "$path"/*/; do
@@ -1009,7 +1062,7 @@ held_by_nobody() {
       seen[$child]=1
       open=1
       for c in "${closed[@]}"; do [[ $child == "$c" || $child -ef $c ]] && open=0; done
-      (( open )) || continue
+      ((open)) || continue
       verdict=$(jq -r --arg d "$child" '
         def beneath($p; $q): ($q == "/" and $p != "/") or ($p | startswith($q + "/"));
         [.rows | group_by(.key[0:3])[]
@@ -1026,7 +1079,7 @@ held_by_nobody() {
       esac
     done
   done
-  (( ${#found[@]} )) || return 0
+  ((${#found[@]})) || return 0
   say "held by nobody, a report and no part of the plan:"
   for path in "${found[@]}"; do say "  $path"; done
 }
@@ -1061,11 +1114,11 @@ site_requirements() {
 
 cmd_plan() {
   local name inventory=1 requirements=0
-  if (( $# == 1 )) && [[ $1 == --site-requirements ]]; then
+  if (($# == 1)) && [[ $1 == --site-requirements ]]; then
     requirements=1
-  elif (( $# == 1 )) && [[ $1 == --no-inventory ]]; then
+  elif (($# == 1)) && [[ $1 == --no-inventory ]]; then
     inventory=0
-  elif (( $# != 0 )); then
+  elif (($# != 0)); then
     die "plan takes --no-inventory or --site-requirements; it reads the clone at WORKPLACE_CONFIG" 2
   fi
   need_jq
@@ -1082,17 +1135,17 @@ cmd_plan() {
   local output status declarations=$work/LanguageDeclarations.typify
   output=$("$reader" check "$declarations" --json 2> "$work/check.err")
   status=$?
-  if (( status != 0 )); then
+  if ((status != 0)); then
     warn "the reader refuses the declarations:"
     show_diagnostics "$output" "$declarations" "$work/tree" >&2 || sed 's/^/  /' "$work/check.err" >&2
-    exit $(( status == 1 ? 1 : 2 ))
+    exit $((status == 1 ? 1 : 2))
   fi
   "$reader" plan "$declarations" "$work/tree" --json > "$work/plan.json" 2> "$work/plan.err"
   status=$?
-  if (( status != 0 )); then
+  if ((status != 0)); then
     warn "the reader refuses the programs:"
     show_diagnostics "$(< "$work/plan.json")" "$declarations" "$work/tree" >&2 || sed 's/^/  /' "$work/plan.err" >&2
-    exit $(( status == 1 ? 1 : 2 ))
+    exit $((status == 1 ? 1 : 2))
   fi
   local facts
   facts=$(jq -r '.facts // "absent" | tostring' "$work/plan.json") || die "the reader's plan is not JSON that jq can read" 2
@@ -1114,7 +1167,9 @@ cmd_plan() {
   [[ -n $folded ]] && planned_view=$work/view.json
   refuse_rows "$work/plan.json" "$planned_view" yes \
     || die "the plan shows a seat a place the frame closes, or sets in a seat's environment a name the frame gives it; PLAN/ is as it was"
-  if (( requirements )); then site_requirements "$planned_view"; return $?; fi
+  if ((requirements)); then
+    site_requirements "$planned_view"; return $?
+  fi
   local out_json
   out_json=$(for name in "${outputs[@]}"; do printf '%s\0%s\0' "$name" "$(sha_of "$work/$name")"; done \
     | jq -R -s -c 'split("\u0000")[:-1] | [range(0; length; 2) as $i | {path: .[$i], sha256: .[$i + 1]}]')
@@ -1138,7 +1193,7 @@ cmd_plan() {
   done
   if [[ -n $folded ]]; then
     print_fold_report
-    (( ! inventory )) || held_by_nobody "$plan_dir/view.json" "$plan_dir/plan.json"
+    ((! inventory)) || held_by_nobody "$plan_dir/view.json" "$plan_dir/plan.json"
   fi
   return 0
 }
@@ -1194,7 +1249,7 @@ physical_spelling() {
 ssh_fingerprint() {
   local sum digits="" i encoded
   sum=$(base64 -d <<< "$1" | sha256sum) || return 1
-  for (( i = 0; i < 64; i += 2 )); do digits+="\\x${sum:i:2}"; done
+  for ((i = 0; i < 64; i += 2)); do digits+="\\x${sum:i:2}"; done
   encoded=$(printf '%b' "$digits" | base64 -w 0) || return 1
   printf 'SHA256:%s\n' "${encoded%%=*}"
 }
@@ -1206,8 +1261,14 @@ key_listing() {
   while IFS= read -r line; do
     IFS=: read -r -a f <<< "$line"
     case ${f[0]} in
-      pub) section=pub; key_usage=${f[11]-} ;;
-      sub) section=sub; sub_usage=${f[11]-} ;;
+      pub)
+        section=pub
+        key_usage=${f[11]-}
+        ;;
+      sub)
+        section=sub
+        sub_usage=${f[11]-}
+        ;;
       uid) [[ -z $key_uid ]] && key_uid=${f[9]-} ;;
       fpr)
         [[ $section == pub && -z $key_fpr ]] && key_fpr=${f[9]-}
@@ -1236,7 +1297,7 @@ check_ssh_keys() {
   local holders=$1 name file line type blob out bits kind program
   local -a names
   mapfile -t names < <(jq -r '[.[].grants[]] | unique[]' <<< "$holders")
-  (( ${#names[@]} )) || return 0
+  ((${#names[@]})) || return 0
   for program in ssh-keygen ssh-add gpg-connect-agent; do
     command -v "$program" > /dev/null || die "a plan that grants an ssh key needs $program, and $program is not on PATH" 2
   done
@@ -1262,7 +1323,7 @@ check_ssh_keys() {
     bits=${out%% *} kind=${out##* }
     kind=${kind#(} kind=${kind%)}
     [[ $bits =~ ^[0-9]+$ && -n $kind ]] || die "cannot read the size of the ssh key $name: $out" 2
-    if [[ $type == ssh-rsa ]] && (( bits < 2048 )); then
+    if [[ $type == ssh-rsa ]] && ((bits < 2048)); then
       die "build refuses: the ssh key $name, $file, is an RSA key of $bits bits; the frame takes RSA of 2048 bits or more"
     fi
     ssh_file[$name]=$file
@@ -1276,7 +1337,7 @@ load_ssh_keys() {
   local home=$1 who=$2 socket listing name grip
   shift 2
   granted='[]'
-  (( $# )) || return 0
+  (($#)) || return 0
   mkdir -m 0700 -- "$home/ssh" || die "cannot make $home/ssh" 2
   for name in "$@"; do
     printf '%s\n' "${ssh_line[$name]}" > "$home/ssh/$name.pub" && chmod 0444 -- "$home/ssh/$name.pub" || die "cannot write $home/ssh/$name.pub" 2
@@ -1344,15 +1405,16 @@ make_keys() {
     command -v "$program" > /dev/null || die "a plan in which a seat holds a key needs $program, and $program is not on PATH" 2
   done
   local view=$state_dir/gnupg count longest
-  (( ${#view} + 16 <= 106 )) \
-    || die "the state directory $state_dir is ${#state_dir} bytes: a seat's socket in its view, $view/S.gpg-agent.ssh, would be $(( ${#view} + 16 )) bytes, and GnuPG takes 106; set XDG_STATE_HOME to a shorter absolute path, or give the clone a shorter name" 2
+  ((${#view} + 16 <= 106)) \
+    || die "the state directory $state_dir is ${#state_dir} bytes: a seat's socket in its view, $view/S.gpg-agent.ssh, would be $((${#view} + 16)) bytes, and GnuPG takes 106; set XDG_STATE_HOME to a shorter absolute path, or give the clone a shorter name" 2
   count=$(jq 'length' <<< "$holders")
   if [[ ! -d /run/user/$EUID ]]; then
     printf -v longest '%s/keys/%02d/S.gpg-agent.browser' "$state_dir" "$(jq '[.[].n] | max' <<< "$holders")"
-    (( ${#longest} <= 106 )) \
+    ((${#longest} <= 106)) \
       || die "there is no runtime directory, so the agents' sockets stand in the key homes, and $longest would be ${#longest} bytes, over the 106 that GnuPG takes; set XDG_STATE_HOME to a shorter absolute path" 2
   fi
-  local no; no=$(command -v false) || die "build needs false, for the agents' pinentry" 2
+  local no
+  no=$(command -v false) || die "build needs false, for the agents' pinentry" 2
   remove_key_homes "$state_dir" || die "cannot remove the old key homes in $state_dir/keys" 2
   mkdir -m 0700 -- "$state_dir/keys" || die "cannot make $state_dir/keys" 2
   local entries='[]' holder n name nn home uid who wanted pub line type blob comment fingerprint
@@ -1382,11 +1444,20 @@ make_keys() {
       die "build refuses: the key of $who has the usage ${key_usage@Q} and its subkey ${sub_usage@Q}, not signing and authentication alone" 2
     fi
     printf '%s 0\n' "$sub_grip" > "$home/sshcontrol" && printf '%s\n' no-autostart > "$home/gpg.conf" \
-      && rm -rf -- "$home/openpgp-revocs.d" || { end_key_agent "$home"; die "cannot finish the key home $home" 2; }
+      && rm -rf -- "$home/openpgp-revocs.d" || {
+      end_key_agent "$home"
+      die "cannot finish the key home $home" 2
+    }
     pub=$(gpg --homedir "$home" --armor --export -- "$key_fpr" 2> /dev/null) && line=$(gpg --homedir "$home" --export-ssh-key -- "$key_fpr" 2> /dev/null) \
-      || { end_key_agent "$home"; die "cannot export the public key of $who" 2; }
+      || {
+        end_key_agent "$home"
+        die "cannot export the public key of $who" 2
+      }
     read -r type blob comment <<< "$line"
-    fingerprint=$(ssh_fingerprint "$blob") || { end_key_agent "$home"; die "cannot compute the ssh fingerprint of $who" 2; }
+    fingerprint=$(ssh_fingerprint "$blob") || {
+      end_key_agent "$home"
+      die "cannot compute the ssh fingerprint of $who" 2
+    }
     end_key_agent "$home"
     mapfile -t grants < <(jq -r '.grants[]' <<< "$holder")
     load_ssh_keys "$home" "$who" "${grants[@]}"
@@ -1447,7 +1518,7 @@ home_dirs() {
       part=${rest%%/*}
       [[ $rest == */* ]] && rest=${rest#*/} || rest=""
       at+=/$part
-      if [[ -L $at || ( -e $at && ! -d $at ) ]]; then
+      if [[ -L $at || (-e $at && ! -d $at) ]]; then
         say "home: $name of $who names $home/$sub, and $at is a link or not a directory; build makes nothing there"
         continue 2
       fi
@@ -1532,10 +1603,10 @@ make_homes() {
           environment=()
           for out in "${inherit[@]}"; do [[ -n ${!out+x} ]] && environment+=("$out=${!out}"); done
           mapfile -t -O "${#environment[@]}" environment < <(jq -r '.[] | "\(.[0])=\(.[1])"' <<< "$pairs")
-          ( cd -- "$path" && "$setpriv_program" --no-new-privs "$env_program" -i "${environment[@]}" "PWD=$path" "$seed" "${words[@]}" 6>&- 7>&- ) \
+          (cd -- "$path" && "$setpriv_program" --no-new-privs "$env_program" -i "${environment[@]}" "PWD=$path" "$seed" "${words[@]}" 6>&- 7>&-) \
             < /dev/null > "${build_scratch:-$build_dir}/seed.out" 2>&1
           status=$?
-          if (( status != 0 )); then
+          if ((status != 0)); then
             out=$(sed '/^$/d' "${build_scratch:-$build_dir}/seed.out" | tail -n 5 | tr '\n' ' ')
             rm -rf -- "$path"
             owners=$(jq -c --arg h "$hname" 'del(.[$h])' <<< "$owners")
@@ -1565,10 +1636,16 @@ make_dirs() { home_parents "$1" "$2/x" make; }
 need_mail_programs() {
   local program found version
   for program in "${MAIL_PROGRAMS[@]}"; do
-    command -v "$program" > /dev/null || { warn "a plan that holds mail needs $program, and $program is not on PATH"; return 2; }
+    command -v "$program" > /dev/null || {
+      warn "a plan that holds mail needs $program, and $program is not on PATH"; return 2
+    }
   done
-  found=$(version_of git --version) || { warn "cannot read git's version"; return 2; }
-  at_least "$found" "$GIT_FLOOR" || { warn "git $found found; a plan that holds mail needs $GIT_FLOOR or later"; return 2; }
+  found=$(version_of git --version) || {
+    warn "cannot read git's version"; return 2
+  }
+  at_least "$found" "$GIT_FLOOR" || {
+    warn "git $found found; a plan that holds mail needs $GIT_FLOOR or later"; return 2
+  }
 }
 
 store_env() {
@@ -1602,7 +1679,7 @@ make_mail() {
     mkdir -m 0700 -- "$store" || die "cannot make $store" 2
     store_env "$store" git init -q --template= -b mail -- "$store" > "${build_scratch:-$build_dir}/git.out" 2>&1 6>&- 7>&-
     status=$?
-    if (( status != 0 )); then
+    if ((status != 0)); then
       rm -rf -- "$store"
       die "cannot make the mail's repository $store: $(tail -n 1 "${build_scratch:-$build_dir}/git.out")" 2
     fi
@@ -1619,13 +1696,13 @@ make_mail() {
   else
     make_dirs "$state_dir" comms || die "build refuses: $bad_dir is not a directory of this user's with mode 700, where the carrier keeps its record"
   fi
-  if (( ${#floor_keys[@]} )); then
+  if ((${#floor_keys[@]})); then
     for taken_floor in "${floor_keys[@]}"; do
       generation_state_entries "$state_dir" "$taken_floor" || die "build refuses: a floor's communication entry has another kind, owner or mode"
       make_dirs "$state_dir" "floors/$taken_floor/comms/taken" \
         || die "build refuses: $bad_dir is not a directory of this user's with mode 700, where the carrier keeps what it takes"
       if [[ ! -e $state_dir/floors/$taken_floor/type.lock && ! -L $state_dir/floors/$taken_floor/type.lock ]]; then
-        ( umask 077 && : > "$state_dir/floors/$taken_floor/type.lock" ) || die "cannot make the floor's typing lock" 2
+        (umask 077 && : > "$state_dir/floors/$taken_floor/type.lock") || die "cannot make the floor's typing lock" 2
       fi
       [[ -f $state_dir/floors/$taken_floor/type.lock && ! -L $state_dir/floors/$taken_floor/type.lock && $(stat -c %a -- "$state_dir/floors/$taken_floor/type.lock") == 600 ]] \
         || die "the floor's typing lock is not a regular file with mode 600" 2
@@ -1635,7 +1712,7 @@ make_mail() {
   fi
   local request_record
   local -a request_records=("$comms/record")
-  if (( ${#floor_keys[@]} )); then
+  if ((${#floor_keys[@]})); then
     request_records=()
     for taken_floor in "${floor_keys[@]}"; do request_records+=("$state_dir/floors/$taken_floor/comms/record"); done
   fi
@@ -1687,7 +1764,9 @@ need_programs_for() {
   local why=$1 program
   shift
   for program in "$@"; do
-    command -v "$program" > /dev/null || { warn "$why needs $program, and $program is not on PATH"; return 2; }
+    command -v "$program" > /dev/null || {
+      warn "$why needs $program, and $program is not on PATH"; return 2
+    }
   done
 }
 
@@ -1697,9 +1776,12 @@ carrier_unit() { printf 'workplace-carrier-%s.service\n' "$1"; }
 # allows makes the name a pattern to systemctl (*, ? and [ among them), and no two keys make one name.
 unit_escape() {
   local s=$1 out="" c i
-  for (( i = 0; i < ${#s}; i++ )); do
+  for ((i = 0; i < ${#s}; i++)); do
     c=${s:i:1}
-    if [[ $c == [A-Za-z0-9_.:-] ]]; then out+=$c; else printf -v c '\\x%02x' "'$c"; out+=$c; fi
+    if [[ $c == [A-Za-z0-9_.:-] ]]; then out+=$c; else
+      printf -v c '\\x%02x' "'$c"
+      out+=$c
+    fi
   done
   printf '%s\n' "$out"
 }
@@ -1742,7 +1824,7 @@ make_records() {
       chain: (if $c == "" then null else $c end), unit: $u, mark: $m, seats: $seats}' > "${build_out:-$build_dir}/records.json" \
     || die "cannot write ${build_out:-$build_dir}/records.json" 2
   if [[ -n $path && -n $floor_sub ]] && jq -e --arg f "${floor_sub#floors/}" \
-      'any(.view.floors[]?; .key == $f and .enforced == false)' <<< "$folded" > /dev/null; then
+    'any(.view.floors[]?; .key == $f and .enforced == false)' <<< "$folded" > /dev/null; then
     local entry binds sroot=${state_dir%/floors/*}
     while IFS= read -r entry; do
       binds=$(jq -nc --argjson e "$entry" --slurpfile folded <(printf '%s\n' "$folded") --arg s "$sroot" --arg path "$path" '
@@ -1767,7 +1849,7 @@ generation_manifest() {
   for file in "$dir"/*; do
     [[ -f $file && ! -L $file && ${file##*/} != MANIFEST ]] && names+=("${file##*/}")
   done
-  if (( ${#names[@]} )); then (cd -- "$dir" && sha256sum -- "${names[@]}") > "$dir/MANIFEST"; else : > "$dir/MANIFEST"; fi
+  if ((${#names[@]})); then (cd -- "$dir" && sha256sum -- "${names[@]}") > "$dir/MANIFEST"; else : > "$dir/MANIFEST"; fi
 }
 
 build_floor_seats() {
@@ -1838,18 +1920,24 @@ generation_state_entries() {
     for path in "${dirs[@]}"; do
       [[ -e $path || -L $path ]] || continue
       [[ -d $path && ! -L $path && $(stat -c %a -- "$path") == 700 && $(stat -c %u -- "$path") == "$EUID" ]] \
-        || { warn "$path is not a directory of this user's with mode 700, where the floor keeps its communications"; return 1; }
+        || {
+          warn "$path is not a directory of this user's with mode 700, where the floor keeps its communications"; return 1
+        }
     done
     files+=("$state_dir/floors/$floor/comms/.pointing"/*)
   fi
   for path in "${files[@]}"; do
     [[ -e $path || -L $path ]] || continue
     [[ -f $path && ! -L $path && $(stat -c %a -- "$path") == 600 && $(stat -c %u -- "$path") == "$EUID" ]] \
-      || { warn "$path is not a file of this user's with mode 600, where the frame keeps its locks, holders and journals"; return 1; }
+      || {
+        warn "$path is not a file of this user's with mode 600, where the frame keeps its locks, holders and journals"; return 1
+      }
   done
   if [[ $store_held != held && -d $state_dir/mail && ! -L $state_dir/mail ]]; then
     exec {fd}< "$state_dir/mail" || return 1
-    if ! flock -n "$fd"; then exec {fd}<&-; return 0; fi
+    if ! flock -n "$fd"; then
+      exec {fd}<&-; return 0
+    fi
   fi
   for name in store.holder store.holder.new; do
     path=$state_dir/$name
@@ -1874,7 +1962,7 @@ build_state_lock() {
   [[ -d $s && ! -L $s && $(stat -c %a -- "$s") == 700 ]] || die "the state directory $s has the mode $(stat -c %a -- "$s"), not 700" 2
   for name in build.lock build.holder generations.lock generation.next; do
     f=$s/$name
-    if [[ ! -e $f && ! -L $f ]]; then ( umask 077 && : >> "$f" ) || die "cannot make $f" 2; fi
+    if [[ ! -e $f && ! -L $f ]]; then (umask 077 && : >> "$f") || die "cannot make $f" 2; fi
     [[ -f $f && ! -L $f && $(stat -c %a -- "$f") == 600 && $(stat -c %u -- "$f") == "$EUID" ]] \
       || die "build refuses: $f is not a file of this user's with mode 600, where the frame keeps its locks and its count of generations"
   done
@@ -1883,8 +1971,8 @@ build_state_lock() {
   if ! flock -w 2 7; then
     die "build refuses: another build of this workplace holds its lock, $s/build.lock: $(jq -r '"\(.command // "a build"), process \(.pid // "unnamed"), since \(.at // "an unnamed time")"' "$s/build.holder" 2> /dev/null || printf 'its holder names no process')"
   fi
-  ( umask 077 && jq -n -c --arg c "$command" --arg f "$floor" --argjson p "$$" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      '{command: $c, pid: $p, at: $at} + (if $f=="" then {} else {floor:$f} end)' > "$s/build.holder.new" 7>&- ) \
+  (umask 077 && jq -n -c --arg c "$command" --arg f "$floor" --argjson p "$$" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '{command: $c, pid: $p, at: $at} + (if $f=="" then {} else {floor:$f} end)' > "$s/build.holder.new" 7>&-) \
     && mv -f -- "$s/build.holder.new" "$s/build.holder" || die "cannot write $s/build.holder" 2
   build_state_dir=$s
 }
@@ -1903,14 +1991,17 @@ build_generation_next() {
     [[ -d $d && ! -L $d ]] || continue
     n=${d##*/}
     [[ $n =~ ^[0-9]{1,9}$ ]] || continue
-    n=$(( 10#$n + 1 ))
-    (( n > next )) && next=$n
+    n=$((10#$n + 1))
+    ((n > next)) && next=$n
   done
-  ( umask 077 && printf '%s\n' "$(( next + 1 ))" > "$s/generation.next.new" ) && mv -f -- "$s/generation.next.new" "$s/generation.next" \
+  (umask 077 && printf '%s\n' "$((next + 1))" > "$s/generation.next.new") && mv -f -- "$s/generation.next.new" "$s/generation.next" \
     || die "cannot write $s/generation.next" 2
   build_generation=$next
   if jq -e '(.floor // "")!=""' "$s/build.holder" > /dev/null 2>&1; then
-    ( umask 077; jq --argjson n "$next" '.generation=$n' "$s/build.holder" > "$s/build.holder.new" ) \
+    (
+      umask 077
+      jq --argjson n "$next" '.generation=$n' "$s/build.holder" > "$s/build.holder.new"
+    ) \
       && mv -fT -- "$s/build.holder.new" "$s/build.holder" || die "cannot record the reserved generation" 2
   fi
 }
@@ -1941,8 +2032,13 @@ build_check_plan() {
     want=${line%%$'\t'*}
     path=${line#*$'\t'}
     [[ $path == /* ]] || path=$clone/$path
-    if ! got=$(sha_of "$path"); then warn "the input $path is missing"; bad=1
-    elif [[ $got != "$want" ]]; then warn "the input $path has changed since the plan was made"; bad=1; fi
+    if ! got=$(sha_of "$path"); then
+      warn "the input $path is missing"
+      bad=1
+    elif [[ $got != "$want" ]]; then
+      warn "the input $path has changed since the plan was made"
+      bad=1
+    fi
   done
   local covered
   covered=$(jq -r --arg facts "$([[ -f $plan_dir/facts.json ]] && printf '%s' yes)" \
@@ -1955,10 +2051,15 @@ build_check_plan() {
   for line in "${entries[@]}"; do
     want=${line%%$'\t'*}
     path=$plan_dir/${line#*$'\t'}
-    if ! got=$(sha_of "$path"); then warn "the plan's file $path is missing"; bad=1
-    elif [[ $got != "$want" ]]; then warn "the plan's file $path has changed since the plan was made"; bad=1; fi
+    if ! got=$(sha_of "$path"); then
+      warn "the plan's file $path is missing"
+      bad=1
+    elif [[ $got != "$want" ]]; then
+      warn "the plan's file $path has changed since the plan was made"
+      bad=1
+    fi
   done
-  (( bad == 0 )) || die "build refuses: the plan no longer matches its sources"
+  ((bad == 0)) || die "build refuses: the plan no longer matches its sources"
   if [[ -e $clone/workplace.json ]] || jq -e '.generated != null' "$manifest" > /dev/null 2>&1; then
     reassemble_and_compare "$manifest" || die "build refuses: the clone no longer assembles to what the plan was made from"
   fi
@@ -1980,7 +2081,7 @@ build_check_plan() {
                  or ([.seats[]? | select(.seat == $k)] != [$now.seats[] | select(.seat == $k)]))
         | $k | join("/")
       end, (if . == $now then "same" else "differs" end)' "$plan_dir/view.json" 2> /dev/null)
-    (( ${#differing[@]} )) || die "PLAN/view.json is not JSON that jq can read"
+    ((${#differing[@]})) || die "PLAN/view.json is not JSON that jq can read"
     local planned_fold
     planned_fold=$(jq -r '.derivations.fold // "unnamed"' "$manifest")
     [[ ${differing[-1]} == same ]] || {
@@ -2010,26 +2111,34 @@ build_check_plan() {
   local -a must
   mapfile -t must < <(jq -r '.must_exist[]' <<< "$report")
   for path in "${must[@]}"; do
-    [[ -e $path ]] || { warn "a view grants $path, which does not exist"; bad=1; }
+    [[ -e $path ]] || {
+      warn "a view grants $path, which does not exist"
+      bad=1
+    }
   done
   mapfile -t must < <(jq -r '.must_be_directory[]' <<< "$report")
   for path in "${must[@]}"; do
-    [[ -d $path ]] || { warn "a view makes $path a tmpfs, and it is not a directory"; bad=1; }
+    [[ -d $path ]] || {
+      warn "a view makes $path a tmpfs, and it is not a directory"
+      bad=1
+    }
   done
   local -a tests
   mapfile -d '' -t tests < <(jq --raw-output0 '.requires[][]' <<< "$report")
   where=build
-  for (( i = 0; i + 1 < ${#tests[@]}; i += 2 )); do
+  for ((i = 0; i + 1 < ${#tests[@]}; i += 2)); do
     meets "${tests[i]}" "${tests[i + 1]}" || bad=1
   done
-  (( bad == 0 )) || die "build refuses: a path the plan names is missing or of the wrong kind"
+  ((bad == 0)) || die "build refuses: a path the plan names is missing or of the wrong kind"
 }
 
 generation_plan_conf() {
   local conf='{}' floor path sum
   while IFS= read -r floor && IFS= read -r path; do
     [[ $path == /* ]] || path=$root/$path
-    sum=$(sha_of "$path") || { warn "cannot hash the floor $floor's configuration $path"; return 1; }
+    sum=$(sha_of "$path") || {
+      warn "cannot hash the floor $floor's configuration $path"; return 1
+    }
     conf=$(jq -c --arg f "$floor" --arg sum "$sum" '.[$f]=$sum' <<< "$conf") || return 1
   done < <(jq -r '.programs[].plan[]? | (if type=="object" then .term else . end)
     | select(.[0]=="floor") | .[1],.[6]' "$plan_dir/plan.json")
@@ -2044,7 +2153,9 @@ generation_frame_matches() {
     [[ $file != binding.json ]] || source=$tool/host/binding.json
     [[ $file != seat-page.md ]] || source=$tool/share/seat-page.md
     [[ -f $source && $(sha_of "$source") == "$(sha_of "$build_dir/$file")" ]] \
-      || { warn "build $rebuild_floor needs a whole build: the frame's $file differs from the tool's copy"; return 1; }
+      || {
+        warn "build $rebuild_floor needs a whole build: the frame's $file differs from the tool's copy"; return 1
+      }
   done
 }
 
@@ -2054,8 +2165,8 @@ generation_floor_commit() {
     exec 8< "$store" || die "cannot open the mail store for the build's commit" 2
     flock -w 30 8 || die "build $rebuild_floor refuses: the mail store's lock was not taken within 30 seconds; the floor stays part-built"
     generation_state_entries "$state_dir" "$rebuild_floor" held || die "build $rebuild_floor refuses: a state entry has another kind, owner or mode; the floor stays part-built"
-    ( umask 077 && jq -nc --arg f "$rebuild_floor" --argjson pid "$$" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      '{floor:$f,pid:$pid,at:$at,command:("build "+$f)}' > "$state_dir/store.holder.new" ) \
+    (umask 077 && jq -nc --arg f "$rebuild_floor" --argjson pid "$$" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      '{floor:$f,pid:$pid,at:$at,command:("build "+$f)}' > "$state_dir/store.holder.new") \
       && mv -fT -- "$state_dir/store.holder.new" "$state_dir/store.holder" || die "cannot write the build's store holder" 2
   fi
   [[ $(sha_of "$build_dir/MANIFEST") == "$previous" ]] || die "build $rebuild_floor refuses: the published top changed during its build; the floor stays part-built"
@@ -2094,8 +2205,8 @@ generation_floor_write() {
     [[ ! -e $target && ! -L $target ]] || die "build $floor refuses: the generation's number is taken at $target"
     mkdir -- "$target" || die "cannot make $target" 2
   done
-  ( umask 077 && jq -nc --argjson p "$$" --argjson n "$gen" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '{pid:$p,generation:$n,at:$at}' > "$floor_dir/.building" ) \
+  (umask 077 && jq -nc --argjson p "$$" --argjson n "$gen" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '{pid:$p,generation:$n,at:$at}' > "$floor_dir/.building") \
     && mv -fT -- "$floor_dir/.building" "$build_dir/floors/$floor/BUILDING" || die "cannot mark the floor $floor part-built" 2
   floor_sub=floors/$floor build_out=$floor_dir build_scratch=$floor_dir/.work
   mkdir -- "$build_scratch" || die "cannot make $build_scratch" 2
@@ -2189,7 +2300,7 @@ generation_floor_locked() {
 }
 
 cmd_build_floor() {
-  (( $# == 1 )) || die "build takes one floor, or no arguments for a whole build" 2
+  (($# == 1)) || die "build takes one floor, or no arguments for a whole build" 2
   local rebuild_floor=$1 state_dir workplace
   need_jq
   locate
@@ -2214,7 +2325,9 @@ cmd_build_floor() {
 }
 
 cmd_build() {
-  if (( $# )); then cmd_build_floor "$@"; return; fi
+  if (($#)); then
+    cmd_build_floor "$@"; return
+  fi
   need_jq
   locate
   local name i manifest=$plan_dir/manifest.json
@@ -2230,10 +2343,10 @@ cmd_build() {
   # Without floors BUILD is laid out as accepted.
   local -a floor_keys=()
   [[ -n $folded ]] && mapfile -t floor_keys < <(jq -r '.view.floors[]?.key' <<< "$folded")
-  (( ${#floor_keys[@]} )) || mapfile -t floor_keys < <(jq -r '.programs[].plan[]? | (if type == "object" then .term else . end)
+  ((${#floor_keys[@]})) || mapfile -t floor_keys < <(jq -r '.programs[].plan[]? | (if type == "object" then .term else . end)
     | select(type == "array" and .[0] == "floor") | .[1]' "$plan_dir/plan.json")
   local gen=1 shared=""
-  if (( ${#floor_keys[@]} )); then
+  if ((${#floor_keys[@]})); then
     build_state_begin "$(jq -r '.name // "default"' <<< "$report")"
     gen=$build_generation shared=shared/$build_generation
   fi
@@ -2258,16 +2371,16 @@ build_whole_write() {
   trap 'rm -rf -- "$build_dir"' EXIT
   trap 'exit 130' INT TERM
   if ! {
-    mkdir -- "$build_dir/libexec" "$build_dir/bin" "$build_dir/share" &&
-      { [[ -z $shared ]] || mkdir -p -- "$copies"; } &&
-      cp -- "$plan_dir/plan.json" "$copies/plan.json" &&
-      { [[ ! -f $plan_dir/facts.json ]] || cp -- "$plan_dir/facts.json" "$copies/plan-facts.json"; } &&
-      { [[ ! -f $plan_dir/view.json ]] || cp -- "$plan_dir/view.json" "$copies/plan-view.json"; } &&
-      cp -- "$plan_dir/manifest.json" "$copies/plan-manifest.json" &&
-      cp -- "$tool/host/binding.json" "$build_dir/binding.json" &&
-      cp -- "$tool/bin/workplace" "$build_dir/bin/workplace" &&
-      cp -- "$tool/libexec/resolve.jq" "$tool/libexec/check.jq" "$tool/libexec/table.jq" "$tool/libexec/fold.jq" "$tool/libexec/generations.jq" "$tool/libexec/alias-access.jq" "$tool/libexec/floor-runtime.bash" "$build_dir/libexec/" &&
-      cp -- "$tool/share/floor-set-enforced.conf" "$tool/share/floor-set-unenforced.conf" "$build_dir/share/"
+    mkdir -- "$build_dir/libexec" "$build_dir/bin" "$build_dir/share" \
+      && { [[ -z $shared ]] || mkdir -p -- "$copies"; } \
+      && cp -- "$plan_dir/plan.json" "$copies/plan.json" \
+      && { [[ ! -f $plan_dir/facts.json ]] || cp -- "$plan_dir/facts.json" "$copies/plan-facts.json"; } \
+      && { [[ ! -f $plan_dir/view.json ]] || cp -- "$plan_dir/view.json" "$copies/plan-view.json"; } \
+      && cp -- "$plan_dir/manifest.json" "$copies/plan-manifest.json" \
+      && cp -- "$tool/host/binding.json" "$build_dir/binding.json" \
+      && cp -- "$tool/bin/workplace" "$build_dir/bin/workplace" \
+      && cp -- "$tool/libexec/resolve.jq" "$tool/libexec/check.jq" "$tool/libexec/table.jq" "$tool/libexec/fold.jq" "$tool/libexec/generations.jq" "$tool/libexec/alias-access.jq" "$tool/libexec/floor-runtime.bash" "$build_dir/libexec/" \
+      && cp -- "$tool/share/floor-set-enforced.conf" "$tool/share/floor-set-unenforced.conf" "$build_dir/share/"
   }; then
     rm -rf -- "$build_dir"
     die "build failed; $build_dir was removed"
@@ -2275,7 +2388,10 @@ build_whole_write() {
   local -a source_sums copy_sums
   mapfile -t source_sums < <(sha256sum -- "${sources[@]}")
   mapfile -t copy_sums < <(cd -- "$build_dir" && sha256sum -- "${listed[@]}")
-  (( ${#copy_sums[@]} == ${#sources[@]} )) || { rm -rf -- "$build_dir"; die "cannot hash the build; $build_dir was removed"; }
+  ((${#copy_sums[@]} == ${#sources[@]})) || {
+    rm -rf -- "$build_dir"
+    die "cannot hash the build; $build_dir was removed"
+  }
   for i in "${!sources[@]}"; do
     if [[ ${source_sums[i]%%  *} != "${copy_sums[i]%%  *}" ]]; then
       rm -rf -- "$build_dir"
@@ -2382,7 +2498,9 @@ plan_root_fault() {
   local declared at
   root_fault=""
   declared=$(jq -r '.root | if type == "string" and startswith("/") then . else error("no root") end' "$b_pmanifest" 2> /dev/null && printf .) \
-    || { root_fault="cannot read the plan's root in $b_pmanifest"; return 1; }
+    || {
+      root_fault="cannot read the plan's root in $b_pmanifest"; return 1
+    }
   declared=${declared%$'\n.'}
   [[ $declared == "$root" ]] && return 0
   at=$(cd -P -- "$declared" 2> /dev/null && pwd -P && printf .) && [[ ${at%$'\n.'} == "$root" ]] && return 0
@@ -2394,57 +2512,85 @@ plan_root_fault() {
 # and that floor's own tree are read; with none named, all of BUILD is walked (5.160 point 3).
 verify_build() {
   local floor=${1-} marker_mode=${2-}
-  [[ -d $build_dir ]] || { warn "no build at $build_dir"; return 1; }
-  [[ -f $build_dir/MANIFEST && ! -L $build_dir/MANIFEST ]] || { warn "$build_dir has no MANIFEST"; return 1; }
+  [[ -d $build_dir ]] || {
+    warn "no build at $build_dir"; return 1
+  }
+  [[ -f $build_dir/MANIFEST && ! -L $build_dir/MANIFEST ]] || {
+    warn "$build_dir has no MANIFEST"; return 1
+  }
   local top line name file rel gen g shared_lines=0 unused named marker_floor
   # The top is read once, by locate (5.162; the addendum's P4): its bytes, its sha and the generations it names.
   top=$b_top
-  [[ -r $build_dir/MANIFEST ]] || { warn "cannot read $build_dir/MANIFEST"; return 1; }
-  (( ! ${b_top_nul-0} )) || { warn "MANIFEST holds a NUL byte, and a MANIFEST is text"; return 1; }
+  [[ -r $build_dir/MANIFEST ]] || {
+    warn "cannot read $build_dir/MANIFEST"; return 1
+  }
+  ((! ${b_top_nul-0})) || {
+    warn "MANIFEST holds a NUL byte, and a MANIFEST is text"; return 1
+  }
   build_resolve "$top"
   local -A want=() skip=()
   # The top's lines, its one final newline taken off: an empty line among them is refused, as it was before floors.
   while IFS= read -r line; do
     [[ -n $top ]] || break
     name=${line#*  }
-    [[ $line == *"  "* && -n $name ]] || { warn "MANIFEST holds a line that is not a hash and a name"; return 1; }
+    [[ $line == *"  "* && -n $name ]] || {
+      warn "MANIFEST holds a line that is not a hash and a name"; return 1
+    }
     want[$name]=${line%%  *}
-    [[ $name == shared/* ]] && shared_lines=$(( shared_lines + 1 ))
+    [[ $name == shared/* ]] && shared_lines=$((shared_lines + 1))
   done <<< "${top%$'\n'}"
   if [[ $b_layout == flat ]]; then
-    [[ -z $floor ]] || { warn "the build stands on no floors, so it has no floor $floor"; return 1; }
+    [[ -z $floor ]] || {
+      warn "the build stands on no floors, so it has no floor $floor"; return 1
+    }
     for name in "${manifest_files[@]}"; do
-      [[ -n ${want[$name]+x} ]] || { warn "MANIFEST does not list $name"; return 1; }
+      [[ -n ${want[$name]+x} ]] || {
+        warn "MANIFEST does not list $name"; return 1
+      }
     done
   else
-    (( shared_lines == 1 )) || { warn "MANIFEST names $shared_lines shared generations, and a build has one"; return 1; }
+    ((shared_lines == 1)) || {
+      warn "MANIFEST names $shared_lines shared generations, and a build has one"; return 1
+    }
     for name in "${!want[@]}"; do
       [[ $name =~ ^(shared/[0-9]+|floors/[^/]+/[0-9]+)/MANIFEST$ ]] && continue
       [[ " ${frame_files[*]} seat-page.md " == *" $name "* ]] \
-        || { warn "MANIFEST names $name, which is neither a file of the frame nor a generation's MANIFEST"; return 1; }
+        || {
+          warn "MANIFEST names $name, which is neither a file of the frame nor a generation's MANIFEST"; return 1
+        }
     done
     for name in "${frame_files[@]}"; do
-      [[ -n ${want[$name]+x} ]] || { warn "MANIFEST does not list $name"; return 1; }
+      [[ -n ${want[$name]+x} ]] || {
+        warn "MANIFEST does not list $name"; return 1
+      }
     done
-    if [[ -n $floor && -z ${b_floor[$floor]+x} ]]; then warn "the build has no floor $floor"; return 1; fi
+    if [[ -n $floor && -z ${b_floor[$floor]+x} ]]; then
+      warn "the build has no floor $floor"; return 1
+    fi
     local -a gens=("$b_shared")
     if [[ -n $floor ]]; then
       gens+=("${b_floor[$floor]}")
-      for g in "${b_floors[@]}"; do [[ $g == "$floor" ]] || skip[${b_floor[$g]}/MANIFEST]=1; done
+      for g in "${b_floors[@]}"; do [[ $g == "$floor" ]] || skip["${b_floor[$g]}/MANIFEST"]=1; done
     else
       for g in "${b_floors[@]}"; do gens+=("${b_floor[$g]}"); done
     fi
     for gen in "${gens[@]}"; do
-      [[ -f $build_dir/$gen/MANIFEST && ! -L $build_dir/$gen/MANIFEST ]] || { warn "$build_dir/$gen has no MANIFEST"; return 1; }
+      [[ -f $build_dir/$gen/MANIFEST && ! -L $build_dir/$gen/MANIFEST ]] || {
+        warn "$build_dir/$gen has no MANIFEST"; return 1
+      }
       while IFS= read -r line; do
         name=${line#*  }
         [[ $line == *"  "* && -n $name && $name != */* && $name != MANIFEST ]] \
-          || { warn "$gen/MANIFEST holds a line that is not a hash and a name"; return 1; }
-        want[$gen/$name]=${line%%  *}
+          || {
+            warn "$gen/MANIFEST holds a line that is not a hash and a name"; return 1
+          }
+        want["$gen/$name"]=${line%%  *}
       done < "$build_dir/$gen/MANIFEST"
     done
     for name in plan.json plan-manifest.json; do
-      [[ -n ${want[$b_shared/$name]+x} ]] || { warn "$b_shared/MANIFEST does not list $name"; return 1; }
+      [[ -n ${want["$b_shared/$name"]+x} ]] || {
+        warn "$b_shared/MANIFEST does not list $name"; return 1
+      }
     done
   fi
   for file in "$build_dir"/**; do
@@ -2454,7 +2600,9 @@ verify_build() {
       g=${rel#floors/}
       [[ ${g%%/*} == "$floor" ]] || continue
     fi
-    if [[ -L $file ]]; then warn "$build_dir holds a symbolic link: $rel"; return 1; fi
+    if [[ -L $file ]]; then
+      warn "$build_dir holds a symbolic link: $rel"; return 1
+    fi
     [[ -d $file ]] && continue
     if [[ $b_layout == generations ]]; then
       unused=0
@@ -2462,9 +2610,9 @@ verify_build() {
         gen=${BASH_REMATCH[1]} named=0
         [[ $gen != "$b_shared" ]] || named=1
         for g in "${b_floors[@]}"; do [[ $gen != "${b_floor[$g]}" ]] || named=1; done
-        (( named )) || unused=1
+        ((named)) || unused=1
       fi
-      (( unused )) && continue
+      ((unused)) && continue
       if [[ $rel =~ ^floors/([^/]+)/BUILDING$ && -n ${b_floor[${BASH_REMATCH[1]}]+x} ]]; then
         marker_floor=${BASH_REMATCH[1]}
         if [[ $marker_mode != allow-partial ]]; then
@@ -2474,22 +2622,32 @@ verify_build() {
         continue
       fi
     fi
-    [[ -n ${want[$rel]+x} ]] || { warn "$build_dir holds a file its MANIFEST does not list: $rel"; return 1; }
+    [[ -n ${want[$rel]+x} ]] || {
+      warn "$build_dir holds a file its MANIFEST does not list: $rel"; return 1
+    }
   done
   local -a sums names=()
   for name in "${!want[@]}"; do [[ -n ${skip[$name]+x} ]] || names+=("$name"); done
   mapfile -t sums < <(cd -- "$build_dir" && sha256sum -- "${names[@]}" 2> /dev/null | sums_plain)
-  (( ${#sums[@]} == ${#names[@]} )) || { warn "a file the MANIFEST lists is missing from $build_dir"; return 1; }
+  ((${#sums[@]} == ${#names[@]})) || {
+    warn "a file the MANIFEST lists is missing from $build_dir"; return 1
+  }
   for line in "${sums[@]}"; do
     name=${line#*  }
-    [[ ${line%%  *} == "${want[$name]}" ]] || { warn "$build_dir/$name does not match its MANIFEST"; return 1; }
+    [[ ${line%%  *} == "${want[$name]}" ]] || {
+      warn "$build_dir/$name does not match its MANIFEST"; return 1
+    }
   done
   if [[ $b_layout == generations ]]; then
     local planned
     planned=$(jq -r '[.programs[].plan[]? | (if type == "object" then .term else . end) | select(type == "array" and .[0] == "floor") | .[1]] | join(" ")' "$b_plan" 2> /dev/null) \
-      || { warn "$b_plan is not JSON that jq can read"; return 1; }
+      || {
+        warn "$b_plan is not JSON that jq can read"; return 1
+      }
     [[ $planned == "${b_floors[*]}" ]] \
-      || { warn "MANIFEST names the floors ${b_floors[*]:-none}, and the plan's floors are ${planned:-none}"; return 1; }
+      || {
+        warn "MANIFEST names the floors ${b_floors[*]:-none}, and the plan's floors are ${planned:-none}"; return 1
+      }
   fi
   return 0
 }
@@ -2499,7 +2657,7 @@ verify_build() {
 floor_word() {
   local command=$1 count=$2 floor=${3-}
   [[ $b_layout == generations ]] || return 0
-  (( count >= 1 )) || die "with floors, $command names its floor: workplace $command F" 2
+  ((count >= 1)) || die "with floors, $command names its floor: workplace $command F" 2
   [[ -n $floor && -n ${b_floor[$floor]+x} ]] || die "the build has no floor $floor" 2
 }
 
@@ -2537,7 +2695,7 @@ floor_lock() {
   s=$base/$workplace/floors/$floor
   [[ -d $s && ! -L $s ]] || die "$command refuses: the floor $floor's state $s is missing; build again"
   for file in up.lock up.holder; do
-    if [[ ! -e $s/$file && ! -L $s/$file ]]; then ( umask 077 && : >> "$s/$file" ) || die "cannot make $s/$file" 2; fi
+    if [[ ! -e $s/$file && ! -L $s/$file ]]; then (umask 077 && : >> "$s/$file") || die "cannot make $s/$file" 2; fi
     [[ -f $s/$file && ! -L $s/$file && $(stat -c %a -- "$s/$file") == 600 && $(stat -c %u -- "$s/$file") == "$EUID" ]] \
       || die "$command refuses: $s/$file is not a file of this user's with mode 600, where the frame keeps the floor's lock"
   done
@@ -2545,7 +2703,7 @@ floor_lock() {
   if ! flock -n 6; then
     die "$command refuses: $(jq -r --arg f "$floor" '"\(.command // "a command") holds the floor \($f), process \(.pid // "unnamed")"' "$s/up.holder" 2> /dev/null || printf 'another command holds the floor %s' "$floor"); run it again when that ends"
   fi
-  ( umask 077 && jq -n -c --arg c "$command" --argjson p "$$" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{command: $c, pid: $p, at: $at}' > "$s/up.holder.new" ) \
+  (umask 077 && jq -n -c --arg c "$command" --argjson p "$$" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{command: $c, pid: $p, at: $at}' > "$s/up.holder.new") \
     && mv -f -- "$s/up.holder.new" "$s/up.holder" || die "cannot write $s/up.holder" 2
 }
 
@@ -2559,9 +2717,15 @@ run_call() {
   local -n _out=$1
   shift
   if [[ -n $run_floor ]]; then
-    _out=$(caller_locale; floor_capture timeout --foreground --kill-after=1 10 "$@" 2> "$run_dir/call.err" 6>&-)
+    _out=$(
+      caller_locale
+      floor_capture timeout --foreground --kill-after=1 10 "$@" 2> "$run_dir/call.err" 6>&-
+    )
   else
-    _out=$(caller_locale; "$@" 2> "$run_dir/call.err" 6>&-)
+    _out=$(
+      caller_locale
+      "$@" 2> "$run_dir/call.err" 6>&-
+    )
   fi
 }
 
@@ -2576,7 +2740,7 @@ teardown() {
   local -a records fields when call
   local i n record what is out
   mapfile -t records < "$run_dir/ledger"
-  for (( i = ${#records[@]} - 1; i >= 0; i-- )); do
+  for ((i = ${#records[@]} - 1; i >= 0; i--)); do
     record=${records[i]}
     mapfile -d '' -t fields < <(jq --raw-output0 \
       '.what, (.is // ""), ((.when // []) | length | tostring), (.when // [])[], (.call | length | tostring), .call[]' <<< "$record")
@@ -2585,7 +2749,7 @@ teardown() {
     n=${fields[2]}
     when=("${fields[@]:3:n}")
     call=("${fields[@]:3+n+1}")
-    if (( n )) && [[ $mode == down ]]; then
+    if ((n)) && [[ $mode == down ]]; then
       if ! run_call out "${when[@]}"; then
         say "undo $what: already gone"
         continue
@@ -2627,20 +2791,32 @@ meets() {
       if [[ -n $run_floor && ${floor_unenforced-0} == 1 ]]; then
         [[ $value =~ ^[0-9]+$ && -r /proc/$value/status ]] || return 1
         [[ $(sed -n 's/^NoNewPrivs:[[:space:]]*//p' "/proc/$value/status") == 0 ]] \
-          || { warn "$where: the unenforced floor's server carries no-new-privileges; it is refused"; return 1; }
+          || {
+            warn "$where: the unenforced floor's server carries no-new-privileges; it is refused"; return 1
+          }
       else meets no-new-privs "$value" "$what"; fi
       ;;
-    directory) [[ -d $value ]] || { warn "$where: $value is not a directory"; return 1; } ;;
-    file) [[ -f $value ]] || { warn "$where: $value is not a file"; return 1; } ;;
-    name) [[ -n $value && $value != */* ]] || { warn "$where: '$value' is not a name: empty, or it holds a /"; return 1; } ;;
+    directory) [[ -d $value ]] || {
+      warn "$where: $value is not a directory"; return 1
+    } ;;
+    file) [[ -f $value ]] || {
+      warn "$where: $value is not a file"; return 1
+    } ;;
+    name) [[ -n $value && $value != */* ]] || {
+      warn "$where: '$value' is not a name: empty, or it holds a /"; return 1
+    } ;;
     no-new-privs-if-running)
-      [[ $value =~ ^[0-9]+$ ]] || { warn "$where: $value is not a process id"; return 1; }
+      [[ $value =~ ^[0-9]+$ ]] || {
+        warn "$where: $value is not a process id"; return 1
+      }
       [[ -e /proc/$value ]] || return 0
       { status=$(< "/proc/$value/status"); } 2> /dev/null || return 0
       meets no-new-privs "$value" "$what"
       ;;
     no-new-privs)
-      [[ $value =~ ^[0-9]+$ ]] || { warn "$where: $value is not a process id"; return 1; }
+      [[ $value =~ ^[0-9]+$ ]] || {
+        warn "$where: $value is not a process id"; return 1
+      }
       if ! { status=$(< "/proc/$value/status"); } 2> /dev/null || [[ -z $status ]]; then
         warn "$where: $what (process $value) has ended, and its status could not be read; it is refused"
         return 1
@@ -2653,7 +2829,9 @@ meets() {
       warn "$where: $what (process $value) reports no NoNewPrivs line"
       return 1
       ;;
-    *) warn "$where: the binding asks for an unknown test: $test"; return 1 ;;
+    *)
+      warn "$where: the binding asks for an unknown test: $test"; return 1
+      ;;
   esac
 }
 
@@ -2683,20 +2861,22 @@ apply_term() {
   local -a fields argv captured=()
   mapfile -d '' -t fields < "$run_dir/step"
   local next_state=${fields[1]} count=${fields[2]} i=3 k
-  for (( k = 0; k < count; k++ )); do
+  for ((k = 0; k < count; k++)); do
     meets "${fields[i]}" "${fields[i + 1]}" || return 1
-    i=$(( i + 2 ))
+    i=$((i + 2))
   done
   count=${fields[i]}
-  i=$(( i + 1 ))
+  i=$((i + 1))
   argv=("${fields[@]:i:count}")
-  i=$(( i + count ))
+  i=$((i + count))
   local wanted=${fields[i]} seat=${fields[i + 1]} out=""
   state=$next_state
   if [[ -n $seat ]]; then
-    save_seat "$seat" || { warn "$where: cannot record the seat"; return 1; }
+    save_seat "$seat" || {
+      warn "$where: cannot record the seat"; return 1
+    }
   fi
-  if (( ${#argv[@]} )); then
+  if ((${#argv[@]})); then
     log_call "${argv[@]}"
     if ! run_call out "${argv[@]}"; then
       warn "$where: ${argv[0]##*/} failed: $(jq_message "$run_dir/call.err")"
@@ -2704,7 +2884,7 @@ apply_term() {
     fi
   fi
   local caps_json='[]'
-  if (( wanted )); then
+  if ((wanted)); then
     read -r -d "" -a captured <<< "$out" || :
     caps_json=$(json_list "${captured[@]}")
   fi
@@ -2718,14 +2898,14 @@ apply_term() {
   [[ -n ${fields[3]} ]] && printf '%s\n' "${fields[3]}" >> "$run_dir/checks"
   count=${fields[4]}
   i=5
-  for (( k = 0; k < count; k++ )); do
+  for ((k = 0; k < count; k++)); do
     meets "${fields[i]}" "${fields[i + 1]}" || return 1
-    i=$(( i + 2 ))
+    i=$((i + 2))
   done
   count=${fields[i]}
-  i=$(( i + 1 ))
+  i=$((i + 1))
   local -a then_call=("${fields[@]:i:count}")
-  if (( ${#then_call[@]} )); then
+  if ((${#then_call[@]})); then
     log_call "${then_call[@]}"
     if ! run_call out "${then_call[@]}"; then
       warn "$where: ${then_call[0]##*/} failed: $(jq_message "$run_dir/call.err")"
@@ -2755,7 +2935,7 @@ name_an_empty_server() {
   run_call out "$setpriv" --no-new-privs "$tmux" -S "$socket" -u \
     list-sessions -F x \; show-options -sv exit-empty \; display-message -p '#{socket_path}' || return 1
   mapfile -t lines <<< "$out"
-  (( ${#lines[@]} == 2 )) && [[ ${lines[0]} == off && -n ${lines[1]} ]] || return 1
+  ((${#lines[@]} == 2)) && [[ ${lines[0]} == off && -n ${lines[1]} ]] || return 1
   warn "the tmux server at ${lines[1]} is left running with no session, and the loop never ends a server; $run_dir, which holds its socket, is kept while it stands. To end it: tmux -S ${lines[1]@Q} kill-server, and then remove $run_dir"
   return 0
 }
@@ -2776,7 +2956,7 @@ run_server() {
   read_server "$(jq -r '.slots[(["program", "setpriv"] | tojson)] // ""' "$slots")" "$(jq -r '.slots[(["program", "tmux"] | tojson)] // ""' "$slots")" \
     "$(jq -r '.slots[(["socket-path"] | tojson)] // ""' "$slots")"
   recorded=$(jq -r '.slots[(["server-pid"] | tojson)] // ""' "$slots")
-  if (( ! server_up )); then
+  if ((! server_up)); then
     server_verdict="gone    the server: none answers"
     return 3
   elif [[ $server_mark == "$clone" ]]; then
@@ -2824,7 +3004,7 @@ key_home_matches() {
         ;;
     esac
   done <<< "$listed"
-  [[ -n $primary && -n $authentication && $primary == "$(jq -r .fingerprint <<< "$holder")" \
+  [[ -n $primary && -n $authentication && $primary == "$(jq -r .fingerprint <<< "$holder")"
     && $authentication == "$(jq -r .authentication <<< "$holder")" ]]
 }
 
@@ -2832,7 +3012,9 @@ start_agents() {
   local state_dir runtime=/run/user/$EUID
   state_dir=$(state_root) || state_dir=""
   if [[ -n $state_dir && ! -d $state_dir ]]; then
-    mkdir -p -- "${state_dir%/*}" && mkdir -m 0700 -- "$state_dir" || { warn "cannot make $state_dir, which every view masks"; return 1; }
+    mkdir -p -- "${state_dir%/*}" && mkdir -m 0700 -- "$state_dir" || {
+      warn "cannot make $state_dir, which every view masks"; return 1
+    }
   fi
   if [[ -d $runtime ]]; then
     [[ -d $runtime/gnupg ]] || mkdir -m 0700 -- "$runtime/gnupg" 2> /dev/null
@@ -2847,10 +3029,15 @@ start_agents() {
   fi
   local program connect kill_with agent
   for program in gpg gpg-agent gpgconf gpg-connect-agent; do
-    command -v "$program" > /dev/null || { warn "this workplace holds keys, and $program is not on PATH"; return 1; }
+    command -v "$program" > /dev/null || {
+      warn "this workplace holds keys, and $program is not on PATH"; return 1
+    }
   done
   agent=$(command -v gpg-agent) connect=$(command -v gpg-connect-agent) kill_with=$(command -v gpgconf)
-  local setpriv_program; setpriv_program=$(command -v setpriv) || { warn "up needs setpriv"; return 1; }
+  local setpriv_program
+  setpriv_program=$(command -v setpriv) || {
+    warn "up needs setpriv"; return 1
+  }
   local machine_conf
   machine_conf=$("$kill_with" --list-dirs sysconfdir 2> /dev/null)/gpg-agent.conf
   if says_batch "$machine_conf"; then
@@ -2864,9 +3051,13 @@ start_agents() {
     name=$(jq -r '.name' <<< "$holder")
     mapfile -t seat < <(jq -r '.seat[]' <<< "$holder")
     who="the agent of $name"
-    [[ -d $home ]] || { warn "the key home $home of $name is missing; build again"; return 1; }
+    [[ -d $home ]] || {
+      warn "the key home $home of $name is missing; build again"; return 1
+    }
     key_home_matches "$home" "$holder" \
-      || { warn "the key home $home of $name does not hold the signing and authentication fingerprints of this build; build again"; return 1; }
+      || {
+        warn "the key home $home of $name does not hold the signing and authentication fingerprints of this build; build again"; return 1
+      }
     if says_batch "$home/gpg-agent.conf"; then
       warn "$home/gpg-agent.conf says batch, and an agent that serves a seat never runs with it, since it takes any key added through its ssh socket; build again"
       return 1
@@ -2874,7 +3065,9 @@ start_agents() {
     log=()
     if [[ -f $records ]]; then
       log_dir=$(jq -r --argjson k "$(jq -c '.seat' <<< "$holder")" '[.seats[] | select(.seat == $k) | .dir][0] // empty' "$records")
-      [[ -n $log_dir && -d $log_dir ]] || { warn "the record of $name, where its agent logs what it signs, is missing; build again"; return 1; }
+      [[ -n $log_dir && -d $log_dir ]] || {
+        warn "the record of $name, where its agent logs what it signs, is missing; build again"; return 1
+      }
       log=(--log-file "$log_dir/signed" -v)
     fi
     if [[ $(jq '.grants // [] | length' <<< "$holder") != 0 && ! -d $home/ssh ]]; then
@@ -2890,11 +3083,16 @@ start_agents() {
     socket_dir=$("$kill_with" --homedir "$home" --list-dirs socketdir)
     [[ $socket_dir == "$home" ]] || agent_record "the runtime sockets of $name's agent" "" "${ask[@]}" "$kill_with" --homedir "$home" --remove-socketdir >> "$run_dir/ledger"
     TZ=UTC0 "$setpriv_program" --no-new-privs "$agent" --homedir "$home" --daemon "${log[@]}" > "$run_dir/agent.out" 2>&1 \
-      || { warn "$who did not start: $(tail -n 1 "$run_dir/agent.out")"; return 1; }
+      || {
+        warn "$who did not start: $(tail -n 1 "$run_dir/agent.out")"; return 1
+      }
     answer=$("${ask[@]}" 2> /dev/null)
     pid=${answer#D }
     pid=${pid%%$'\n'*}
-    [[ $answer == D\ * && $pid =~ ^[0-9]+$ ]] || { warn "$who does not answer"; end_key_agent "$home" "$kill_with"; return 1; }
+    [[ $answer == D\ * && $pid =~ ^[0-9]+$ ]] || {
+      warn "$who does not answer"
+      end_key_agent "$home" "$kill_with"; return 1
+    }
     agent_record "$who" "$answer" "${ask[@]}" "$kill_with" --homedir "$home" --kill gpg-agent >> "$run_dir/ledger"
     jq -c -n --arg what "$who, key $(jq -r '.fingerprint[-16:]' <<< "$holder"), pid $pid" --arg is "$answer" \
       --arg note "$name cannot sign until the workplace is brought down and up again" --argjson call "$(json_list "${ask[@]}")" \
@@ -2904,8 +3102,12 @@ start_agents() {
     extra=$("$kill_with" --homedir "$home" --list-dirs agent-extra-socket)
     ssh=$("$kill_with" --homedir "$home" --list-dirs agent-ssh-socket)
     for socket in "$extra" "$ssh"; do
-      (( ${#socket} <= 106 )) || { warn "$who's socket $socket is ${#socket} bytes, over the 106 that GnuPG takes"; return 1; }
-      [[ -S $socket ]] || { warn "$who made no socket at $socket"; return 1; }
+      ((${#socket} <= 106)) || {
+        warn "$who's socket $socket is ${#socket} bytes, over the 106 that GnuPG takes"; return 1
+      }
+      [[ -S $socket ]] || {
+        warn "$who made no socket at $socket"; return 1
+      }
     done
     state=$(jq -c --arg v "$view" --arg h "$home" --arg e "$extra" --arg s "$ssh" --argjson k "$(jq -c '.seat' <<< "$holder")" '
       .slots[(["key-view"] | tojson)] = $v
@@ -2918,7 +3120,9 @@ start_agents() {
       offers=$("${offer[@]}" 2> /dev/null)
       while IFS=$'\t' read -r grant_name grant_grip grant_fpr; do
         awk -v g="$grant_grip" -v f="$grant_fpr" '$1 == "S" && $2 == "KEYINFO" && $3 == g && $9 == f { found = 1 } END { exit !found }' <<< "$offers" \
-          || { warn "$who does not offer the ssh key $grant_name, which the build loaded for it; build again"; return 1; }
+          || {
+            warn "$who does not offer the ssh key $grant_name, which the build loaded for it; build again"; return 1
+          }
       done < <(jq -r '.grants[] | [.name, .grip, .fingerprint] | @tsv' <<< "$holder")
       jq -c -n --arg what "$who offers its ssh keys: $(jq -r '[.grants[].name] | join(", ")' <<< "$holder")" --arg is "$offers" \
         --arg note "$name's agent no longer offers every ssh key the build loaded for it; build again and bring the workplace up" \
@@ -2931,9 +3135,13 @@ start_agents() {
 
 values_problems() {
   local file=$1 mode owner
-  [[ -f $file && ! -L $file ]] || { printf '%s\n' "$file is not a file"; return 0; }
-  mode=$(stat -c %a -- "$file") && owner=$(stat -c %u -- "$file") || { printf '%s\n' "cannot read the mode of $file"; return 0; }
-  if (( 8#$mode & 8#077 )); then
+  [[ -f $file && ! -L $file ]] || {
+    printf '%s\n' "$file is not a file"; return 0
+  }
+  mode=$(stat -c %a -- "$file") && owner=$(stat -c %u -- "$file") || {
+    printf '%s\n' "cannot read the mode of $file"; return 0
+  }
+  if ((8#$mode & 8#077)); then
     printf '%s\n' "$file has the mode $mode, and others than its owner may read it; it holds the values given at run time, and only its owner may read them (600)"
   fi
   [[ $owner == "$EUID" ]] || printf '%s\n' "$file belongs to the user $owner, not to this one"
@@ -2987,9 +3195,9 @@ check_values() {
   seats='[]'
   [[ -f $b_view ]] && seats=$(jq -c --arg f "$run_floor" '[.seats[] | select(has("expects") and ($f == "" or .floor == $f)) | {seat, names: [.expects[].name]}]' "$b_view")
   file=$state_dir/values.json
-  if [[ -n $state_dir && ( -e $file || -L $file ) ]]; then
+  if [[ -n $state_dir && (-e $file || -L $file) ]]; then
     mapfile -t problems < <(values_problems "$file")
-    if (( ${#problems[@]} )); then
+    if ((${#problems[@]})); then
       for line in "${problems[@]}"; do warn "$line"; done
       return 1
     fi
@@ -3005,13 +3213,13 @@ check_values() {
     fields=()
     [[ -f $file ]] && mapfile -d '' -t fields < <(value_places "$file" "$key" "$names" false)
     for name in $(jq -r '.[]' <<< "$names"); do
-      for (( i = 0; i < ${#fields[@]}; i += 2 )); do
+      for ((i = 0; i < ${#fields[@]}; i += 2)); do
         [[ ${fields[i]} == "$name" && -n ${fields[i + 1]} ]] && continue 2
       done
       missing+=("the seat $(seat_name "$key") ($(jq -r 'join("/")' <<< "$key")) expects the value $name, and $file gives it at none of its places: the seat, its room, its office, the workplace")
     done
   done < <(jq -c '.[]' <<< "$seats")
-  (( ${#missing[@]} == 0 )) && return 0
+  ((${#missing[@]} == 0)) && return 0
   for line in "${missing[@]}"; do warn "$line"; done
   return 1
 }
@@ -3035,7 +3243,9 @@ set_homes() {
     path=$(jq -r '.path' <<< "$entry")
     if [[ $(jq -r '.state' <<< "$entry") == kept ]]; then
       [[ -d $path && ! -L $path && $(stat -c %a -- "$path") == 700 ]] \
-        || { warn "the home $path of $(jq -r '.name' <<< "$entry") is missing or not a directory of mode 700; build again"; return 1; }
+        || {
+          warn "the home $path of $(jq -r '.name' <<< "$entry") is missing or not a directory of mode 700; build again"; return 1
+        }
     fi
     state=$(jq -c --argjson k "$key" --arg p "$path" --arg s "$(jq -r '.state' <<< "$entry")" --arg e "$(jq -c '.environment' <<< "$entry")" '
       .slots[(["home-" + $s] + $k | tojson)] = $p
@@ -3055,13 +3265,19 @@ set_mail() {
   fi
   need_mail_programs || return 1
   dir=$(jq -r '.path' "$mail")
-  [[ -d $dir ]] || { warn "the mail path $dir is not a directory on the machine; the frame shows each seat its mailbox there (the mail at $(jq -c '.origins // []' "$mail" | origins_at))"; return 1; }
-  [[ -f $build_dir/seat-page.md && ! -L $build_dir/seat-page.md ]] || { warn "$build_dir holds no page for a seat's mailbox; build again"; return 1; }
+  [[ -d $dir ]] || {
+    warn "the mail path $dir is not a directory on the machine; the frame shows each seat its mailbox there (the mail at $(jq -c '.origins // []' "$mail" | origins_at))"; return 1
+  }
+  [[ -f $build_dir/seat-page.md && ! -L $build_dir/seat-page.md ]] || {
+    warn "$build_dir holds no page for a seat's mailbox; build again"; return 1
+  }
   state=$(jq -c --arg page "$build_dir/seat-page.md" '.slots[(["mail-page"] | tojson)] = $page' <<< "$state")
   while IFS= read -r entry; do
     for dir in in sent out answers; do
       dir=$(jq -r --arg d "$dir" '.[$d]' <<< "$entry")
-      [[ -d $dir && ! -L $dir ]] || { warn "the mailbox $dir of $(jq -r '.name' <<< "$entry") is missing; build again"; return 1; }
+      [[ -d $dir && ! -L $dir ]] || {
+        warn "the mailbox $dir of $(jq -r '.name' <<< "$entry") is missing; build again"; return 1
+      }
     done
     state=$(jq -c --argjson e "$entry" --arg p "$(jq -r '.path' "$mail")" '
       .slots[(["mail-path"] | tojson)] = $p
@@ -3097,7 +3313,9 @@ set_records() {
     where=$(jq -c -L "$build_dir/libexec" --slurpfile b "$build_dir/binding.json" '
       include "table";
       floor_index($b[0]) as $ix | [plan_terms[] | .term | select(.[0] == "pane") | {key: .[4], value: term_floor($b[0]; $ix)}] | from_entries' "$b_plan") \
-      || { warn "cannot read the floors of the seats in $b_plan"; return 1; }
+      || {
+        warn "cannot read the floors of the seats in $b_plan"; return 1
+      }
   fi
   if [[ $made_in != "$state_dir" ]]; then
     warn "the records were made in $made_in, and this shell's state directory is ${state_dir:-unknown}; build again from this shell"
@@ -3109,11 +3327,15 @@ set_records() {
   path=$(jq -r '.path // empty' "$records")
   chain=$(jq -r '.chain // empty' "$records")
   if [[ -n $path ]]; then
-    [[ -d $path ]] || { warn "the record path $path is not a directory on the machine; the frame shows a seat the records it may read there (the record-path at $(jq -c '.origins // []' "$records" | origins_at))"; return 1; }
+    [[ -d $path ]] || {
+      warn "the record path $path is not a directory on the machine; the frame shows a seat the records it may read there (the record-path at $(jq -c '.origins // []' "$records" | origins_at))"; return 1
+    }
     state=$(jq -c --arg p "$path" '.slots[(["record-path"] | tojson)] = $p' <<< "$state")
   fi
   while IFS= read -r entry; do
-    [[ -d $(jq -r '.dir' <<< "$entry") ]] || { warn "the record of $(jq -r '.name' <<< "$entry") is missing; build again"; return 1; }
+    [[ -d $(jq -r '.dir' <<< "$entry") ]] || {
+      warn "the record of $(jq -r '.name' <<< "$entry") is missing; build again"; return 1
+    }
     binds=$(jq -c --slurpfile r "$records" --arg p "$path" --argjson where "$where" --arg s "$sroot" '
       [.reads[] as $n
        | (first($r[0].seats[] | select(.name == $n) | .dir)
@@ -3143,7 +3365,9 @@ set_records() {
   if [[ $chain == journal ]]; then
     need_programs_for "a plan whose chain goes to the journal" "${JOURNAL_PROGRAMS[@]}" || return 1
     systemctl --user show-environment > /dev/null 2>&1 \
-      || { warn "the plan's chain goes to the journal, and no user manager answers here to start the carrier as its unit"; return 1; }
+      || {
+        warn "the plan's chain goes to the journal, and no user manager answers here to start the carrier as its unit"; return 1
+      }
   fi
   return 0
 }
@@ -3156,7 +3380,9 @@ set_runtime() {
     reduce ([$t[0][$b[0].tables.view.cell] // [] | .[] | select(covers(.key[3]))] | group_by(.key[0:3])[] | max_by(.key[3] | length)) as $row (.;
       if $row.value[0] == "read-only" or $row.value[0] == "read-write"
       then .slots[(["runtime-mask"] + $row.key[0:3] | tojson)] = $r else . end)' <<< "$state") \
-    || { warn "cannot read the views for the runtime directory $runtime"; return 1; }
+    || {
+      warn "cannot read the views for the runtime directory $runtime"; return 1
+    }
 }
 
 set_pipes() {
@@ -3167,7 +3393,9 @@ set_pipes() {
   socket=$(jq -r '.slots[(["socket-path"] | tojson)]' <<< "$state")
   while IFS= read -r entry; do
     pane=$(jq -r --argjson k "$(jq -c '.seat' <<< "$entry")" '.slots[(["pane"] + $k | tojson)] // ""' <<< "$state")
-    [[ -n $pane ]] || { warn "the pane of $(jq -r '.name' <<< "$entry") was not made, and its record has no pipe"; return 1; }
+    [[ -n $pane ]] || {
+      warn "the pane of $(jq -r '.name' <<< "$entry") was not made, and its record has no pipe"; return 1
+    }
     cmd=$(pipe_command "$(jq -r '.dir' <<< "$entry")" "$(jq -r '.limit' "$records")")
     log_call "$setpriv" --no-new-privs "$tmux" -S "$socket" -u pipe-pane -O -t "$pane" "$cmd"
     if ! run_call out "$setpriv" --no-new-privs "$tmux" -S "$socket" -u pipe-pane -O -t "$pane" "$cmd" \; display-message -p -t "$pane" '#{pane_pipe}' \
@@ -3182,8 +3410,12 @@ set_pipes() {
 start_carrier() {
   [[ -f $b_mail || -f $f_gen/records.json ]] || return 0
   local setpriv_program stat_program systemctl_program pid="" ident i fd now chain="" unit="" invocation
-  setpriv_program=$(command -v setpriv) && stat_program=$(command -v stat) || { warn "up needs setpriv and stat for the carrier"; return 1; }
-  mkdir -- "$run_dir/carrier" && ident=$(stat -c %d:%i -- "$run_dir/carrier") || { warn "cannot make $run_dir/carrier"; return 1; }
+  setpriv_program=$(command -v setpriv) && stat_program=$(command -v stat) || {
+    warn "up needs setpriv and stat for the carrier"; return 1
+  }
+  mkdir -- "$run_dir/carrier" && ident=$(stat -c %d:%i -- "$run_dir/carrier") || {
+    warn "cannot make $run_dir/carrier"; return 1
+  }
   [[ -f $f_gen/records.json ]] && chain=$(jq -r '.chain // empty' "$f_gen/records.json")
   exec {fd}<> <(:)
   if [[ $chain == journal ]]; then
@@ -3202,7 +3434,7 @@ start_carrier() {
       warn "the user manager did not start the carrier's unit $unit: $(tail -n 1 "$run_dir/carrier.log")"
       return 1
     fi
-    for (( i = 0; i < 100; i++ )); do
+    for ((i = 0; i < 100; i++)); do
       [[ -e $run_dir/carrier/ready ]] && break
       systemctl --user is-active --quiet "$unit" 2> /dev/null || break
       read -r -t 0.1 -u "$fd" _
@@ -3234,9 +3466,9 @@ start_carrier() {
     say "up: the carrier, unit $unit, invocation $invocation"
     return 0
   fi
-  ( cd / && exec "$setpriv_program" --no-new-privs "$BASH" "$build_dir/bin/workplace" carry ${run_floor:+"$run_floor"} < /dev/null > "$run_dir/carrier.log" 2>&1 6>&- ) &
+  (cd / && exec "$setpriv_program" --no-new-privs "$BASH" "$build_dir/bin/workplace" carry ${run_floor:+"$run_floor"} < /dev/null > "$run_dir/carrier.log" 2>&1 6>&-) &
   pid=$!
-  for (( i = 0; i < 100; i++ )); do
+  for ((i = 0; i < 100; i++)); do
     [[ -e $run_dir/carrier/ready ]] && break
     now=$(stat -L -c %d:%i -- "/proc/$pid/cwd" 2> /dev/null) || break
     read -r -t 0.1 -u "$fd" _
@@ -3264,10 +3496,14 @@ start_carrier() {
 generation_lock_file() {
   local state=$1 file=$1/generations.lock
   [[ -d $state && ! -L $state && $(stat -c %u -- "$state") == "$EUID" && $(stat -c %a -- "$state") == 700 ]] \
-    || { warn "the build's state $state is not a private directory of this user's; build again"; return 1; }
-  if [[ ! -e $file && ! -L $file ]]; then ( umask 077 && : >> "$file" ) || return 2; fi
+    || {
+      warn "the build's state $state is not a private directory of this user's; build again"; return 1
+    }
+  if [[ ! -e $file && ! -L $file ]]; then (umask 077 && : >> "$file") || return 2; fi
   [[ -f $file && ! -L $file && $(stat -c %u -- "$file") == "$EUID" && $(stat -c %a -- "$file") == 600 ]] \
-    || { warn "$file is not a file of this user's with mode 600"; return 1; }
+    || {
+      warn "$file is not a file of this user's with mode 600"; return 1
+    }
 }
 
 generation_state_snapshot() {
@@ -3283,22 +3519,33 @@ generation_entry() {
   need_jq
   need_tmux
   locate
-  if [[ $b_layout != generations ]]; then "cmd_${action}_locked" "$@"; return; fi
+  if [[ $b_layout != generations ]]; then
+    "cmd_${action}_locked" "$@"; return
+  fi
   floor_word "$action" $# "${1-}"
-  state_root > /dev/null || { warn "$action needs the workplaces' state directory, and neither XDG_STATE_HOME nor HOME is an absolute path"; return 2; }
+  state_root > /dev/null || {
+    warn "$action needs the workplaces' state directory, and neither XDG_STATE_HOME nor HOME is an absolute path"; return 2
+  }
   for attempt in 1 2 3; do
     if state=$(generation_state_snapshot 2> /dev/null) && [[ $(sha_of "$build_dir/MANIFEST" 2> /dev/null) == "$b_top_sha" ]]; then break; fi
     state=''
     build_resolve
   done
-  [[ -n $state ]] || { warn "the build changed while $action named its state; run it again"; return 1; }
+  [[ -n $state ]] || {
+    warn "the build changed while $action named its state; run it again"; return 1
+  }
   generation_lock_file "$state" || return $?
-  command -v flock > /dev/null || { warn "$action with floors needs flock"; return 2; }
-  ( caller_locale; exec flock -s -w 10 -E 75 -o "$state/generations.lock" "$BASH" "$tool/bin/workplace" generation-run "$action" "$state" "$@" ) || result=$?
-  if (( result == 75 )); then
+  command -v flock > /dev/null || {
+    warn "$action with floors needs flock"; return 2
+  }
+  (
+    caller_locale
+    exec flock -s -w 10 -E 75 -o "$state/generations.lock" "$BASH" "$tool/bin/workplace" generation-run "$action" "$state" "$@"
+  ) || result=$?
+  if ((result == 75)); then
     warn "a build is removing old generations; run $action again"
     return 1
-  elif (( result >= 64 && result <= 78 )); then
+  elif ((result >= 64 && result <= 78)); then
     warn "cannot take $state/generations.lock"
     return 2
   fi
@@ -3310,11 +3557,13 @@ generation_check_state() {
   local current
   current=$(generation_state_snapshot) || return 1
   [[ $current == "$generation_expected_state" && $(workplace_state "${current##*/}") == "$generation_expected_state" ]] \
-    || { warn "the build's state changed before the generations lock was taken; run $generation_action again"; return 1; }
+    || {
+      warn "the build's state changed before the generations lock was taken; run $generation_action again"; return 1
+    }
 }
 
 cmd_generation_run() {
-  (( $# >= 3 )) || die "generation-run is used by up and restart" 2
+  (($# >= 3)) || die "generation-run is used by up and restart" 2
   local generation_action=$1 generation_expected_state=$2
   shift 2
   [[ $generation_action == up || $generation_action == restart ]] || die "generation-run is used by up and restart" 2
@@ -3331,11 +3580,11 @@ cmd_up_locked() {
   generation_check_state || return 1
   # With floors, up stands one floor up, F, on its own server and run directory RUN/F (5.160 point 8).
   if [[ $b_layout == generations ]]; then
-    (( $# <= 1 )) || die "up takes one floor" 2
+    (($# <= 1)) || die "up takes one floor" 2
     floor_word up $# "${1-}"
     floor_scope "$1"
   else
-    (( $# == 0 )) || die "up takes no arguments" 2
+    (($# == 0)) || die "up takes no arguments" 2
   fi
   verify_build ${run_floor:+"$run_floor"} || die "up starts only a verified build, and never builds"
   if [[ -n $run_floor ]]; then
@@ -3358,7 +3607,7 @@ cmd_up_locked() {
   local socket=$run_dir/$(jq -r '.name // "default"' <<< "$report") tmux_dir tmux_default
   [[ -n $run_floor ]] && socket=$floor_socket
   tmux_dir=$(physical_spelling "${TMUX_TMPDIR:-/tmp}/tmux-$EUID") tmux_default=$(physical_spelling "/tmp/tmux-$EUID")
-  (( ${#socket} <= 107 )) \
+  ((${#socket} <= 107)) \
     || die "the server's socket would be $socket, ${#socket} bytes, and a socket's path holds at most 107; give the clone a shorter path" 2
   [[ -d $tmux_dir ]] || tmux_dir=""
   [[ -d $tmux_default && $tmux_default != "$tmux_dir" ]] || tmux_default=""
@@ -3387,7 +3636,10 @@ cmd_up_locked() {
     '{slots: ({(["root"] | tojson): $root, (["clone"] | tojson): $clone, (["build"] | tojson): $build,
                (["run"] | tojson): $run, (["bash"] | tojson): $bash, (["socket-path"] | tojson): $socket,
                (["tmux-dir"] | tojson): $tmuxdir, (["tmux-default-dir"] | tojson): $tmuxdefault} + $programs)}')
-  floor_state_slots || { rm -rf -- "$run_dir"; die "cannot record the floor's execution environment"; }
+  floor_state_slots || {
+    rm -rf -- "$run_dir"
+    die "cannot record the floor's execution environment"
+  }
   : > "$run_dir/ledger"
   : > "$run_dir/checks"
   : > "$run_dir/calls.jsonl"
@@ -3424,7 +3676,10 @@ cmd_up_locked() {
           + [$all[] | select(.term[0] != $fs.workplace and (.term | term_floor($b[0]; $ix)) == $f)]
       end
     | sort_by(.term[0] as $name | $order | index($name))[]' "$b_plan") \
-    || { rm -rf -- "$run_dir"; die "cannot order the plan's terms"; }
+    || {
+      rm -rf -- "$run_dir"
+      die "cannot order the plan's terms"
+    }
   mapfile -t records <<< "$ordered"
   if [[ -n $run_floor ]]; then
     expected=$(jq -r -L "$build_dir/libexec" --arg f "$run_floor" --slurpfile b "$build_dir/binding.json" '
@@ -3432,15 +3687,18 @@ cmd_up_locked() {
       floor_index($b[0]) as $ix
       | [plan_terms[] | .term | select(term_floor($b[0]; $ix) == $f)] as $own
       | ($own | length) + 2 + ([$own[] | select(.[0] == "floor" and .[3] == "rooms")] | length)' "$b_plan") \
-      || { rm -rf -- "$run_dir"; die "cannot count the floor's terms"; }
+      || {
+        rm -rf -- "$run_dir"
+        die "cannot count the floor's terms"
+      }
   fi
-  if (( ${#records[@]} != expected )); then
+  if ((${#records[@]} != expected)); then
     rm -rf -- "$run_dir"
     die "the plan holds $expected terms for this run, and ${#records[@]} were ordered"
   fi
   local record applied=0 piped=0
   for record in "${records[@]}"; do
-    if (( ! piped )) && [[ $(jq -r '.term[0]' <<< "$record") == start ]]; then
+    if ((! piped)) && [[ $(jq -r '.term[0]' <<< "$record") == start ]]; then
       piped=1
       if ! set_pipes; then
         teardown failed
@@ -3453,7 +3711,7 @@ cmd_up_locked() {
       name_an_empty_server || rm -rf -- "$run_dir"
       die "up stopped after $applied of ${#records[@]} terms; everything it made is torn down"
     fi
-    applied=$(( applied + 1 ))
+    applied=$((applied + 1))
   done
   local leftover
   leftover=$(jq -r --slurpfile b "$build_dir/binding.json" \
@@ -3466,7 +3724,7 @@ cmd_up_locked() {
   fi
   read_server "$(jq -r '.slots[(["program", "setpriv"] | tojson)]' <<< "$state")" "$(jq -r '.slots[(["program", "tmux"] | tojson)]' <<< "$state")" \
     "$(jq -r '.slots[(["socket-path"] | tojson)]' <<< "$state")"
-  (( server_up )) && state=$(jq -c --arg p "$server_pid" '.slots[(["server-pid"] | tojson)] = $p' <<< "$state")
+  ((server_up)) && state=$(jq -c --arg p "$server_pid" '.slots[(["server-pid"] | tojson)] = $p' <<< "$state")
   # With floors, the run names its floor and the build it read: the top's sha and the generations, from the one read.
   [[ -n $run_floor ]] && state=$(jq -c --arg f "$run_floor" --arg top "$b_top_sha" --arg shared "$b_shared" --arg gen "${b_floor[$run_floor]}" \
     '. + {floor: $f, top: $top, generations: {shared: $shared, floor: $gen}}' <<< "$state")
@@ -3481,15 +3739,19 @@ generation_read() (
   shift
   need_jq
   locate
-  if [[ $b_layout != generations ]]; then "${action}_once" "$@"; return; fi
-  read_tmp=$(mktemp -d) || { warn "cannot make temporary output for $action"; return 2; }
+  if [[ $b_layout != generations ]]; then
+    "${action}_once" "$@"; return
+  fi
+  read_tmp=$(mktemp -d) || {
+    warn "cannot make temporary output for $action"; return 2
+  }
   trap 'rm -rf -- "$read_tmp"' EXIT
   trap 'exit 130' INT TERM
   umask 077
   for attempt in 1 2 3; do
     before=$(sha_of "$build_dir/MANIFEST") || before=''
     result=0
-    ( "${action}_once" "$@" ) > "$read_tmp/out" 2> "$read_tmp/error" || result=$?
+    ("${action}_once" "$@") > "$read_tmp/out" 2> "$read_tmp/error" || result=$?
     after=$(sha_of "$build_dir/MANIFEST") || after=''
     if [[ $before == "$after" ]]; then
       cat -- "$read_tmp/out"
@@ -3515,7 +3777,8 @@ cmd_status() { generation_read cmd_status "$@"; }
 generation_leftover_report() {
   local scope=$1 mode=$2 floor dir relative number prefix=left
   local -a paths=("$build_dir"/shared/*)
-  if [[ -n $scope ]]; then paths+=("$build_dir/floors/$scope"/*)
+  if [[ -n $scope ]]; then
+    paths+=("$build_dir/floors/$scope"/*)
   else for floor in "${b_floors[@]}"; do paths+=("$build_dir/floors/$floor"/*); done; fi
   [[ $mode != doctor ]] || prefix=note
   for dir in "${paths[@]}"; do
@@ -3525,7 +3788,8 @@ generation_leftover_report() {
     relative=${dir#"$build_dir/"}
     [[ $relative != "$b_shared" ]] || continue
     if [[ $relative == floors/* ]]; then
-      floor=${relative#floors/}; floor=${floor%%/*}
+      floor=${relative#floors/}
+      floor=${floor%%/*}
       [[ $relative != "${b_floor[$floor]-}" ]] || continue
       printf '%-8s%s: a generation the current top does not name; a retained reader may still use it, and a later build of %s removes it when no up or restart holds the generations lock\n' "$prefix" "$dir" "$floor"
     else
@@ -3536,7 +3800,9 @@ generation_leftover_report() {
 
 generation_phase_report() {
   local scope=$1 mode=$2 state_dir holder='{}' held=0 fd floor marker record number pid at hfloor hpid hat hnumber bad=0
-  state_dir=$(generation_state_snapshot 2> /dev/null) || { warn "cannot read the published generation's state directory"; return 1; }
+  state_dir=$(generation_state_snapshot 2> /dev/null) || {
+    warn "cannot read the published generation's state directory"; return 1
+  }
   if [[ -f $state_dir/build.lock && ! -L $state_dir/build.lock ]]; then
     exec {fd}< "$state_dir/build.lock" || return 1
     if ! flock -n "$fd"; then held=1; fi
@@ -3545,8 +3811,9 @@ generation_phase_report() {
   fi
   hfloor=$(jq -r '.floor // ""' <<< "$holder") hpid=$(jq -r '.pid // "unnamed"' <<< "$holder")
   hat=$(jq -r '.at // "an unnamed time"' <<< "$holder") hnumber=$(jq -r '.generation // "not allocated"' <<< "$holder")
-  if (( held )) && [[ -n $hfloor && ( -z $scope || $scope == "$hfloor" ) ]]; then
-    if [[ $mode == doctor ]]; then say "note    build $hfloor runs (process $hpid since $hat), toward generation $hnumber"
+  if ((held)) && [[ -n $hfloor && (-z $scope || $scope == "$hfloor") ]]; then
+    if [[ $mode == doctor ]]; then
+      say "note    build $hfloor runs (process $hpid since $hat), toward generation $hnumber"
     else say "build: build $hfloor runs, process $hpid since $hat, toward generation $hnumber; up $hfloor and restart $hfloor refuse until it ends"; fi
   fi
   for floor in "${b_floors[@]}"; do
@@ -3558,7 +3825,7 @@ generation_phase_report() {
       bad=1
       continue
     fi
-    (( ! held )) || [[ $hfloor != "$floor" ]] || continue
+    ((! held)) || [[ $hfloor != "$floor" ]] || continue
     number=$(jq -r .generation <<< "$record") pid=$(jq -r .pid <<< "$record") at=$(jq -r .at <<< "$record")
     if [[ $mode == doctor ]]; then
       say "partial the floor $floor is part-built (generation $number, began at $at); run workplace build $floor"
@@ -3575,17 +3842,26 @@ generation_phase_report() {
 cmd_exec() {
   need_jq
   locate
-  if [[ $b_layout != generations ]]; then exec_data run "$@"; return; fi
+  if [[ $b_layout != generations ]]; then
+    exec_data run "$@"; return
+  fi
   local exec_tmp before after result attempt prepare_fd prepare_pid print directory count i split
   local -a prepared argv
-  exec_tmp=$(mktemp -d) || { warn "cannot make temporary diagnostics for exec"; return 2; }
+  exec_tmp=$(mktemp -d) || {
+    warn "cannot make temporary diagnostics for exec"; return 2
+  }
   : > "$exec_tmp/error"
-  chmod 0600 -- "$exec_tmp/error" || { rm -rf -- "$exec_tmp"; return 2; }
+  chmod 0600 -- "$exec_tmp/error" || {
+    rm -rf -- "$exec_tmp"; return 2
+  }
   trap 'rm -rf -- "$exec_tmp"' EXIT
   trap 'exit 130' INT TERM
   for attempt in 1 2 3; do
     before=$(sha_of "$build_dir/MANIFEST") || before=''
-    exec {prepare_fd}< <( located=0; exec_data prepare "$@" 2> "$exec_tmp/error" )
+    exec {prepare_fd}< <(
+      located=0
+      exec_data prepare "$@" 2> "$exec_tmp/error"
+    )
     prepare_pid=$!
     prepared=()
     mapfile -d '' -t prepared <&"$prepare_fd"
@@ -3594,20 +3870,20 @@ cmd_exec() {
     wait "$prepare_pid" || result=$?
     after=$(sha_of "$build_dir/MANIFEST") || after=''
     [[ $before == "$after" ]] || continue
-    if (( result )); then
+    if ((result)); then
       cat -- "$exec_tmp/error" >&2
       rm -rf -- "$exec_tmp"
       trap - EXIT INT TERM
       return "$result"
     fi
-    if (( ${#prepared[@]} < 4 )) || [[ ! ${prepared[2]} =~ ^[0-9]+$ ]]; then
+    if ((${#prepared[@]} < 4)) || [[ ! ${prepared[2]} =~ ^[0-9]+$ ]]; then
       warn "exec could not prepare the seat's command"
       rm -rf -- "$exec_tmp"
       trap - EXIT INT TERM
       return 2
     fi
-    print=${prepared[0]} directory=${prepared[1]} count=${prepared[2]} split=$(( 3 + prepared[2] ))
-    if (( count % 2 || split >= ${#prepared[@]} )); then
+    print=${prepared[0]} directory=${prepared[1]} count=${prepared[2]} split=$((3 + prepared[2]))
+    if ((count % 2 || split >= ${#prepared[@]})); then
       warn "exec could not prepare the seat's values"
       rm -rf -- "$exec_tmp"
       trap - EXIT INT TERM
@@ -3616,8 +3892,10 @@ cmd_exec() {
     argv=("${prepared[@]:split}")
     rm -rf -- "$exec_tmp"
     trap - EXIT INT TERM
-    if (( print )); then json_list "${argv[@]}"; return 0; fi
-    for (( i=3; i<split; i+=2 )); do export "WORKPLACE_VALUE_${prepared[i]}=${prepared[i + 1]}"; done
+    if ((print)); then
+      json_list "${argv[@]}"; return 0
+    fi
+    for ((i = 3; i < split; i += 2)); do export "WORKPLACE_VALUE_${prepared[i]}=${prepared[i + 1]}"; done
     prepared=()
     cd -- "$directory" || die "cannot enter $directory" 2
     exec "${argv[@]}"
@@ -3632,13 +3910,15 @@ exec_data() {
   local mode=$1
   shift
   local print=0
-  if [[ ${1-} == --print ]]; then print=1; shift; fi
+  if [[ ${1-} == --print ]]; then
+    print=1; shift
+  fi
   [[ ${1-} == -- ]] && shift
-  (( $# == 1 )) || die "exec takes a seat's name, with --print and -- before it" 2
+  (($# == 1)) || die "exec takes a seat's name, with --print and -- before it" 2
   local seat=$1 floor
   need_jq
   # restart runs exec in a subshell of its own, after its own locate: the top is read once a command (C5).
-  (( ${located-0} )) || locate
+  ((${located-0})) || locate
   # With floors a seat's floor is read in the build's plan, and exec acts on that floor's run (5.160 point 8).
   if [[ $b_layout == generations ]]; then
     floor=$(seat_floor "$seat")
@@ -3680,7 +3960,7 @@ exec_data() {
   env_program=$(command -v env) || die "exec needs env, and env is not on PATH" 2
   local -a expected values=() fields problems prepared_values=()
   mapfile -t expected < <(jq -r '.expects[]?' <<< "$record")
-  if (( ${#expected[@]} )); then
+  if ((${#expected[@]})); then
     local file key i split=""
     need_version env --version "$ENV_FLOOR"
     file=$(jq -r '.values // ""' <<< "$record")
@@ -3688,19 +3968,19 @@ exec_data() {
     [[ -n $file ]] || die "the seat $seat expects a value at its start, and its record names no run-time file" 2
     [[ -e $file || -L $file ]] || die "the seat $seat expects the value ${expected[0]} at its start, and there is no run-time file $file" 2
     mapfile -t problems < <(values_problems "$file")
-    if (( ${#problems[@]} )); then
+    if ((${#problems[@]})); then
       for i in "${problems[@]}"; do warn "$i"; done
       die "the seat $seat does not start" 2
     fi
     mapfile -d '' -t fields < <(value_places "$file" "$key" "$(json_list "${expected[@]}")" true)
-    (( ${#fields[@]} == 3 * ${#expected[@]} )) || die "cannot read the values the seat $seat expects from $file" 2
-    for (( i = 0; i < ${#fields[@]}; i += 3 )); do
+    ((${#fields[@]} == 3 * ${#expected[@]})) || die "cannot read the values the seat $seat expects from $file" 2
+    for ((i = 0; i < ${#fields[@]}; i += 3)); do
       [[ -n ${fields[i + 1]} ]] \
         || die "the seat $seat ($(jq -r 'join("/")' <<< "$key")) expects the value ${fields[i]}, and $file gives it at none of its places: the seat, its room, its office, the workplace" 2
       if [[ $mode == prepare ]]; then
-        (( print )) || prepared_values+=("${fields[i]}" "${fields[i + 2]}")
+        ((print)) || prepared_values+=("${fields[i]}" "${fields[i + 2]}")
       else
-        (( print )) || export "WORKPLACE_VALUE_${fields[i]}=${fields[i + 2]}"
+        ((print)) || export "WORKPLACE_VALUE_${fields[i]}=${fields[i + 2]}"
       fi
       split+=${split:+ }${fields[i]}=\${WORKPLACE_VALUE_${fields[i]}}
     done
@@ -3712,7 +3992,7 @@ exec_data() {
     printf '%s\0' "$print" "$directory" "${#prepared_values[@]}" "${prepared_values[@]}" "${argv[@]}"
     return 0
   fi
-  if (( print )); then
+  if ((print)); then
     json_list "${argv[@]}"
     return 0
   fi
@@ -3721,7 +4001,7 @@ exec_data() {
 }
 
 cmd_keep() {
-  (( $# == 2 )) && [[ $2 =~ ^[1-9][0-9]*$ && $1 == /* ]] || die "keep takes the absolute path of a seat's record and the day's limit; a pane's pipe starts it" 2
+  (($# == 2)) && [[ $2 =~ ^[1-9][0-9]*$ && $1 == /* ]] || die "keep takes the absolute path of a seat's record and the day's limit; a pane's pipe starts it" 2
   local dir=$1 limit=$2 day="" file="" size=0 unstored=0 last=-1 today stats got chunk fd date_program dd_program
   [[ -d $dir && ! -L $dir ]] || die "keep: $dir is not a directory" 2
   umask 077
@@ -3732,27 +4012,27 @@ cmd_keep() {
       read -r -t 0.1 -u "$fd" _
       continue
     fi
-    if (( EPOCHSECONDS != last )); then
+    if ((EPOCHSECONDS != last)); then
       last=$EPOCHSECONDS
       today=$("$date_program" -u +%F) && [[ $today =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || today=${day:-unknown-day}
       if [[ $today != "$day" ]]; then
-        if [[ -n $day ]] && (( unstored > 0 )); then printf '%s %s\n' "$day" "$unstored" >> "$dir/unstored"; fi
+        if [[ -n $day ]] && ((unstored > 0)); then printf '%s %s\n' "$day" "$unstored" >> "$dir/unstored"; fi
         day=$today file=$dir/$today.pane unstored=0
         size=$(stat -c %s -- "$file" 2> /dev/null) || size=0
       fi
     fi
-    if (( size < limit )); then
-      chunk=$(( limit - size < 65536 ? limit - size : 65536 ))
+    if ((size < limit)); then
+      chunk=$((limit - size < 65536 ? limit - size : 65536))
       stats=$("$dd_program" of="$file" oflag=append conv=notrunc bs="$chunk" count=1 2>&1)
     else
       stats=$("$dd_program" of=/dev/null bs=65536 count=1 2>&1)
     fi
     [[ $stats =~ (^|$'\n')([0-9]+)\ bytes?\  ]] || break
     got=${BASH_REMATCH[2]}
-    (( got == 0 )) && break
-    if (( size < limit )); then size=$(( size + got )); else unstored=$(( unstored + got )); fi
+    ((got == 0)) && break
+    if ((size < limit)); then size=$((size + got)); else unstored=$((unstored + got)); fi
   done
-  if [[ -n $day ]] && (( unstored > 0 )); then printf '%s %s\n' "$day" "$unstored" >> "$dir/unstored"; fi
+  if [[ -n $day ]] && ((unstored > 0)); then printf '%s %s\n' "$day" "$unstored" >> "$dir/unstored"; fi
   return 0
 }
 
@@ -3776,20 +4056,20 @@ carrier_pause() { read -r -t "$1" -u "$pause_fd" _ || :; }
 
 carrier_git() {
   local remaining wait result=0
-  remaining=$(( ${carrier_git_deadline:-0} - ${EPOCHREALTIME/./} ))
-  (( remaining > 0 )) || return 124
-  printf -v wait '%d.%06d' $(( remaining / 1000000 )) $(( remaining % 1000000 ))
+  remaining=$((${carrier_git_deadline:-0} - ${EPOCHREALTIME/./}))
+  ((remaining > 0)) || return 124
+  printf -v wait '%d.%06d' $((remaining / 1000000)) $((remaining % 1000000))
   local -a dates=()
   [[ -n ${carrier_at-} ]] && dates=(GIT_AUTHOR_DATE="$carrier_at" GIT_COMMITTER_DATE="$carrier_at")
   floor_capture store_env "$store" GIT_DIR="$store/.git" GIT_WORK_TREE="$store" GIT_AUTHOR_NAME=workplace GIT_AUTHOR_EMAIL=carrier@workplace \
     GIT_COMMITTER_NAME=workplace GIT_COMMITTER_EMAIL=carrier@workplace "${dates[@]}" \
     timeout --kill-after=1 "$wait" git -C "$store" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false -c gc.auto=0 -c maintenance.auto=false "$@" 9>&- || result=$?
-  (( result == 0 )) || carrier_git_locks
+  ((result == 0)) || carrier_git_locks
   return "$result"
 }
 
 carrier_git_locks() {
-  (( carrier_held )) || return 1
+  ((carrier_held)) || return 1
   local file
   for file in "$store"/.git/*.lock "$store"/.git/refs/**/*.lock; do
     [[ -e $file || -L $file ]] || continue
@@ -3800,7 +4080,7 @@ carrier_git_locks() {
 }
 
 carrier_tmux() {
-  (( ${carrier_stop-0} == 0 )) || return 125
+  ((${carrier_stop-0} == 0)) || return 125
   floor_capture timeout --foreground --kill-after=1 3 "$carrier_setpriv" --no-new-privs "$carrier_tmux_program" -S "$carrier_socket" -u "$@" 5>&- 6>&- 8>&- 9>&-
 }
 
@@ -3877,8 +4157,8 @@ carrier_copy_entries() {
     name=${entry#*$'\t'}
     [[ $mode == 100644 && $kind == blob && $name =~ ^[0-9]{8}T[0-9]{6}Z-[0-9]{6,}\.md$ ]] || return 1
     committed[$name]=1
-    if [[ -f $d/$name && ! -L $d/$name && -f $store/$box/$part/$name && ! -L $store/$box/$part/$name && $(stat -c '%u:%a:%h' -- "$d/$name") == "$EUID:400:1" ]] &&
-      dd if="$d/$name" bs=$(( 2 * MAIL_LIMIT )) count=1 iflag=fullblock,nofollow,nonblock status=none 2> /dev/null | cmp -s -- - "$store/$box/$part/$name"; then
+    if [[ -f $d/$name && ! -L $d/$name && -f $store/$box/$part/$name && ! -L $store/$box/$part/$name && $(stat -c '%u:%a:%h' -- "$d/$name") == "$EUID:400:1" ]] \
+      && dd if="$d/$name" bs=$((2 * MAIL_LIMIT)) count=1 iflag=fullblock,nofollow,nonblock status=none 2> /dev/null | cmp -s -- - "$store/$box/$part/$name"; then
       continue
     fi
     tmp=$(mktemp -- "$taken/.client-$part.XXXXXXXX") || return 1
@@ -3900,12 +4180,16 @@ carrier_refresh_inbox() {
   local i=$1 box=${seat_boxes[$1]} part directory stamp result=0
   for part in in sent; do
     directory=${seat_endpoint[i]}/client-$part
-    stamp=$(stat -c '%d:%i:%y:%z' -- "$store/$box/$part" "$directory") || { result=1; continue; }
-    if [[ $part == in ]]; then [[ ${inbox_stamps[i]-} != "$stamp" ]] || continue
+    stamp=$(stat -c '%d:%i:%y:%z' -- "$store/$box/$part" "$directory") || {
+      result=1; continue
+    }
+    if [[ $part == in ]]; then
+      [[ ${inbox_stamps[i]-} != "$stamp" ]] || continue
     else [[ ${sent_stamps[i]-} != "$stamp" ]] || continue; fi
     carrier_hold || return "$result"
     if carrier_copy_inbox "$box" "$directory" "$part"; then
-      if [[ $part == in ]]; then inbox_stamps[i]=$(stat -c '%d:%i:%y:%z' -- "$store/$box/$part" "$directory") || result=1
+      if [[ $part == in ]]; then
+        inbox_stamps[i]=$(stat -c '%d:%i:%y:%z' -- "$store/$box/$part" "$directory") || result=1
       else sent_stamps[i]=$(stat -c '%d:%i:%y:%z' -- "$store/$box/$part" "$directory") || result=1; fi
     else result=1; fi
     carrier_release
@@ -3918,7 +4202,8 @@ carrier_serve_turn() {
   local request_out=${seat_out[$1]} request_answers=${seat_answers[$1]} client_request=false
   local endpoint=${seat_endpoint[$1]-}
   if [[ -n $endpoint ]]; then
-    if carrier_refresh_inbox "$i"; then inbox_faults[i]=0
+    if carrier_refresh_inbox "$i"; then
+      inbox_faults[i]=0
     elif [[ ${inbox_faults[i]-0} == 0 ]]; then
       warn "the committed inbox or sent copies for ${seat_names[i]} could not be refreshed at $endpoint/client-in or client-sent; the carrier will retry"
       inbox_faults[i]=1
@@ -3933,8 +4218,8 @@ carrier_serve_turn() {
   fi
   if [[ $client_request == true ]]; then client_next[i]=0; else client_next[i]=1; fi
   exec 5>&-
-  if [[ -n $run_floor && ( $client_request == false || $client_panes == true ) ]] && carrier_eligible "$i" && [[ $eligible_entry == *.write && -f $eligible_entry && ! -L $eligible_entry ]]; then
-    if dd if="$eligible_entry" of="$fcomms/.request-check" bs=$(( MAIL_LIMIT + 1 )) count=1 iflag=fullblock,nofollow,nonblock status=none 2> /dev/null; then
+  if [[ -n $run_floor && ($client_request == false || $client_panes == true) ]] && carrier_eligible "$i" && [[ $eligible_entry == *.write && -f $eligible_entry && ! -L $eligible_entry ]]; then
+    if dd if="$eligible_entry" of="$fcomms/.request-check" bs=$((MAIL_LIMIT + 1)) count=1 iflag=fullblock,nofollow,nonblock status=none 2> /dev/null; then
       checked=$(carrier_verdict write "${seat_names[i]}" "${seat_reach[i]}" "$fcomms/.request-check") || checked='{}'
       if [[ $(jq -r '.ok // false' <<< "$checked") == true ]]; then
         target=$(jq -r .target <<< "$checked")
@@ -3952,7 +4237,7 @@ carrier_serve_turn() {
 
 carrier_look() {
   local mark
-  if [[ -n $run_floor ]] && [[ $(carrier_tmux display-message -p -t "$1" '#{synchronize-panes}' 2>/dev/null) != 0 ]]; then return 2; fi
+  if [[ -n $run_floor ]] && [[ $(carrier_tmux display-message -p -t "$1" '#{synchronize-panes}' 2> /dev/null) != 0 ]]; then return 2; fi
   mark=$(carrier_tmux display-message -p -t "$1" '#{pane_dead}:#{pane_in_mode}:#{pane_pid}:#{pane_mode}:#{@workplace}' 2> /dev/null) || return 1
   [[ ${mark%%:*} == 0 ]] || return 2
   mark=${mark#*:}
@@ -3964,8 +4249,8 @@ carrier_look() {
 }
 
 carrier_rest() {
-  local until=$(( ${EPOCHREALTIME/./} + $1 * 1000000 ))
-  while (( ${EPOCHREALTIME/./} < until )); do carrier_pause 0.1; done
+  local until=$((${EPOCHREALTIME/./} + $1 * 1000000))
+  while ((${EPOCHREALTIME/./} < until)); do carrier_pause 0.1; done
 }
 
 carrier_type() {
@@ -3976,7 +4261,9 @@ carrier_type() {
     [[ $text == *';' ]] && text=${text%;}'\;'
     local sent=0
     carrier_tmux send-keys -t "$pane" -l -- "$text" > /dev/null 2>&1 || sent=$?
-    if (( sent != 0 )); then (( sent == 124 || sent == 137 || sent == 125 )) && return 9; return 3; fi
+    if ((sent != 0)); then
+      ((sent == 124 || sent == 137 || sent == 125)) && return 9; return 3
+    fi
     [[ $key == none ]] && return 0
     carrier_rest "$KEY_REST"
     carrier_look "$pane"
@@ -3989,8 +4276,8 @@ carrier_type() {
   if [[ $key != none ]]; then
     local sent_key=0
     carrier_tmux send-keys -t "$pane" "$key" > /dev/null 2>&1 || sent_key=$?
-    if (( sent_key != 0 )); then
-      (( sent_key == 124 || sent_key == 137 || sent_key == 125 )) && return 9
+    if ((sent_key != 0)); then
+      ((sent_key == 124 || sent_key == 137 || sent_key == 125)) && return 9
       [[ -n $text ]] && return 8
       return 3
     fi
@@ -4011,7 +4298,7 @@ carrier_next_id() {
   local n=0
   [[ -f $comms/next ]] && { IFS= read -r n < "$comms/next" || :; }
   [[ $n =~ ^[0-9]+$ ]] || n=0
-  n=$(( 10#$n + 1 ))
+  n=$((10#$n + 1))
   printf '%s\n' "$n" > "$comms/next.new" && mv -f -- "$comms/next.new" "$comms/next" || return 1
   printf -v carrier_id '%s-%06d' "$(date -u +%Y%m%dT%H%M%SZ)" "$n"
 }
@@ -4024,34 +4311,40 @@ carrier_pass_begin() { hold_left=1000000 hold_over=0; }
 
 carrier_hold() {
   local final=${1-} t0 t1 wait rc
-  (( carrier_held )) && return 0
+  ((carrier_held)) && return 0
   [[ -n $store ]] || return 1
   if [[ -n $final ]]; then
     hold_left=1000000 hold_over=0
   else
-    (( ! hold_over && ! carrier_stop )) || return 1
+    ((! hold_over && ! carrier_stop)) || return 1
   fi
-  exec 8< "$store" || { warn "cannot open the store $store for its lock"; hold_over=1; return 1; }
+  exec 8< "$store" || {
+    warn "cannot open the store $store for its lock"
+    hold_over=1; return 1
+  }
   t0=${EPOCHREALTIME/[^0-9]/}
-  if (( hold_left > 0 )); then
-    printf -v wait '%d.%06d' $(( hold_left / 1000000 )) $(( hold_left % 1000000 ))
+  if ((hold_left > 0)); then
+    printf -v wait '%d.%06d' $((hold_left / 1000000)) $((hold_left % 1000000))
     flock -w "$wait" 8
     rc=$?
   else
     flock -n 8
     rc=$?
   fi
-  if (( rc )); then
+  if ((rc)); then
     exec 8<&-
     hold_over=1 hold_left=0
     return 1
   fi
   t1=${EPOCHREALTIME/[^0-9]/}
-  hold_left=$(( hold_left - (t1 - t0) ))
-  (( hold_left > 0 )) || hold_left=0
+  hold_left=$((hold_left - (t1 - t0)))
+  ((hold_left > 0)) || hold_left=0
   carrier_held=1
-  carrier_git_deadline=$(( ${EPOCHREALTIME/./} + 5000000 ))
-  carrier_git_locks || { carrier_release; hold_over=1; return 1; }
+  carrier_git_deadline=$((${EPOCHREALTIME/./} + 5000000))
+  carrier_git_locks || {
+    carrier_release
+    hold_over=1; return 1
+  }
   carrier_holder ""
   return 0
 }
@@ -4064,7 +4357,7 @@ carrier_holder() {
 }
 
 carrier_release() {
-  (( carrier_held )) || return 0
+  ((carrier_held)) || return 0
   [[ -n $run_floor ]] && rm -f -- "$store_holder"
   exec 8<&-
   carrier_held=0
@@ -4077,10 +4370,11 @@ carrier_append() {
   printf '%s\n' "$line" >> "$comms_record"
 }
 
-
 carrier_publish_answer() {
   local src=$1 dest=$2 name=$3
-  if [[ ${client_request:-false} != true ]]; then mv -fT -- "$src" "$dest/$name"; return; fi
+  if [[ ${client_request:-false} != true ]]; then
+    mv -fT -- "$src" "$dest/$name"; return
+  fi
   if [[ -n ${client_ledger:-} ]]; then
     jq -cn --arg request "$name" --rawfile answer "$src" '{request:$request,answer:$answer}' > "$taken/$carrier_id.receipt" \
       && mv -fT -- "$taken/$carrier_id.receipt" "$client_ledger" || return 1
@@ -4101,7 +4395,7 @@ carrier_answer() {
 
 carrier_record() {
   local seat=$1 name=$2 action=$3 targets=$4 outcome=$5 reason=$6 written=${7-} record
-  (( ${carrier_journal_failed-0} == 0 )) || return 1
+  ((${carrier_journal_failed-0} == 0)) || return 1
   record=$(jq -n -c --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg id "$carrier_id" --arg seat "$seat" --arg request "$name" \
     --arg action "$action" --argjson target "$targets" --arg outcome "$outcome" --arg reason "$reason" --arg written "$written" '
     {at: $at, id: $id, seat: $seat, request: $request, action: $action, target: $target, outcome: $outcome}
@@ -4121,7 +4415,7 @@ carrier_refuse() {
 }
 
 carrier_verdict() {
-  jq -R -s -c --arg kind "$1" --arg asker "$2" --argjson names "$carrier_names" --argjson reach "$3" -f /dev/stdin "$4" <<'JQ'
+  jq -R -s -c --arg kind "$1" --arg asker "$2" --argjson names "$carrier_names" --argjson reach "$3" -f /dev/stdin "$4" << 'JQ'
   def bad($strict): explode | any(. < 32 or (. >= 127 and . < 160) or . == 65533
     or ($strict and (. == 1564 or . == 8206 or . == 8207 or . == 8232 or . == 8233 or (. >= 8234 and . <= 8238) or (. >= 8294 and . <= 8297))));
   def plan_name: . as $n | $names | index([$n]) != null;
@@ -4201,7 +4495,9 @@ carrier_decided() {
 carrier_seat_of() {
   local name=$1 j
   for j in "${!seat_names[@]}"; do
-    [[ ${seat_names[j]} == "$name" ]] && { printf '%s\n' "$j"; return 0; }
+    [[ ${seat_names[j]} == "$name" ]] && {
+      printf '%s\n' "$j"; return 0
+    }
   done
   return 1
 }
@@ -4227,15 +4523,15 @@ carrier_eligible() {
   local i=$1 changed now
   local -a entries
   entries=("${request_out:-${seat_out[i]}}"/[!.]*)
-  (( ${#entries[@]} )) || return 1
+  ((${#entries[@]})) || return 1
   eligible_entry=${entries[0]}
   changed=$(stat -c %.6Z -- "$eligible_entry" 2> /dev/null) || return 1
   now=$EPOCHREALTIME
   [[ $changed =~ ^([0-9]+)[^0-9]([0-9]{6})$ ]] || return 1
-  changed=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} ))
+  changed=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]}))
   [[ $now =~ ^([0-9]+)[^0-9]([0-9]{6})$ ]] || return 1
-  now=$(( 10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]} ))
-  (( now - changed >= 1000000 ))
+  now=$((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]}))
+  ((now - changed >= 1000000))
 }
 
 carrier_serve() {
@@ -4245,28 +4541,43 @@ carrier_serve() {
   carrier_eligible "$i" || return 0
   # One hold of the store's lock for one request; its eligibility is read again under the hold (5.162 point 1).
   carrier_hold || return 0
-  if [[ -e $fcomms/serving ]] || ! carrier_eligible "$i"; then carrier_release; return 0; fi
-  if [[ $(sha_of "$build_dir/MANIFEST") != "$carrier_top" ]]; then carrier_index_ok=0; carrier_release; return 0; fi
+  if [[ -e $fcomms/serving ]] || ! carrier_eligible "$i"; then
+    carrier_release; return 0
+  fi
+  if [[ $(sha_of "$build_dir/MANIFEST") != "$carrier_top" ]]; then
+    carrier_index_ok=0
+    carrier_release; return 0
+  fi
   entry=$eligible_entry
   name=${entry##*/}
   local client_hash="" client_key="" client_ledger="" prior
-  if [[ ${client_request:-false} == true && $name =~ ^([A-Za-z0-9][A-Za-z0-9._-]*)\.([0-9a-f]{64})\.(md|grab|write)$ ]] &&
-    [[ ${BASH_REMATCH[3]} == md || ${client_panes:-false} == true ]]; then
+  if [[ ${client_request:-false} == true && $name =~ ^([A-Za-z0-9][A-Za-z0-9._-]*)\.([0-9a-f]{64})\.(md|grab|write)$ ]] \
+    && [[ ${BASH_REMATCH[3]} == md || ${client_panes:-false} == true ]]; then
     client_key=${BASH_REMATCH[1]} client_hash=${BASH_REMATCH[2]}
     prior=$comms/${seat_boxes[i]}/client-receipts/$client_key
     if [[ -f $prior && -f $entry && ! -L $entry ]]; then
       local replay=$taken/.client-replay
-      rm -f -- "$replay" || { carrier_release; return 1; }
+      rm -f -- "$replay" || {
+        carrier_release; return 1
+      }
       local copy_hash
-      copy_hash=$(dd if="$entry" bs=$(( MAIL_LIMIT + 1 )) count=1 iflag=fullblock,nofollow,nonblock status=none | sha256sum) || copy_hash=""
+      copy_hash=$(dd if="$entry" bs=$((MAIL_LIMIT + 1)) count=1 iflag=fullblock,nofollow,nonblock status=none | sha256sum) || copy_hash=""
       if [[ $(stat -c %s -- "$entry") -le $MAIL_LIMIT && ${copy_hash%% *} == "$client_hash" ]] \
         && jq -e --arg name "$name" '.request == $name' "$prior" > /dev/null; then
-        jq -rj '.answer' "$prior" > "$replay" || { carrier_release; return 1; }
+        jq -rj '.answer' "$prior" > "$replay" || {
+          carrier_release; return 1
+        }
       else
-        printf '%s\n' 'refused this request name already has a receipt for different contents' > "$replay" || { carrier_release; return 1; }
+        printf '%s\n' 'refused this request name already has a receipt for different contents' > "$replay" || {
+          carrier_release; return 1
+        }
       fi
-      if ! chmod 0400 -- "$replay" || ! mv --no-copy -fT -- "$replay" "$request_answers/$name"; then carrier_release; return 1; fi
-      rm -f -- "$entry" || { carrier_release; return 1; }
+      if ! chmod 0400 -- "$replay" || ! mv --no-copy -fT -- "$replay" "$request_answers/$name"; then
+        carrier_release; return 1
+      fi
+      rm -f -- "$entry" || {
+        carrier_release; return 1
+      }
       carrier_release
       return 0
     fi
@@ -4280,14 +4591,24 @@ carrier_serve() {
   if [[ ${client_request:-false} == true && -z $client_key ]]; then action=unknown; fi
   base=""
   [[ $action == mail ]] && { base=$(carrier_git rev-parse -q --verify HEAD 2> /dev/null) || base=""; }
-  carrier_next_id || { carrier_release; warn "cannot count the carrier's requests in $comms/next"; return 1; }
+  carrier_next_id || {
+    carrier_release
+    warn "cannot count the carrier's requests in $comms/next"; return 1
+  }
   carrier_holder "$carrier_id"
   carrier_finished=0 carrier_journal_failed=0
-  carrier_journal "${seat_boxes[i]}" "$name" "$action" "${seat_names[i]}" "$base" || { carrier_release; warn "cannot write $fcomms/serving"; return 1; }
+  carrier_journal "${seat_boxes[i]}" "$name" "$action" "${seat_names[i]}" "$base" || {
+    carrier_release
+    warn "cannot write $fcomms/serving"; return 1
+  }
   local -a move=()
   [[ ${client_request:-false} != true ]] || move=(--no-copy)
-  mv "${move[@]}" -T -- "$entry" "$taken/$carrier_id" 2> /dev/null || { carrier_release; return 0; }
-  carrier_progress '.stage = "taken"' || { carrier_release; return 1; }
+  mv "${move[@]}" -T -- "$entry" "$taken/$carrier_id" 2> /dev/null || {
+    carrier_release; return 0
+  }
+  carrier_progress '.stage = "taken"' || {
+    carrier_release; return 1
+  }
   carrier_at=""
   kind=$(stat -c %F -- "$taken/$carrier_id" 2> /dev/null) || kind=unknown
   if [[ $kind != "regular file" && $kind != "regular empty file" ]]; then
@@ -4306,12 +4627,12 @@ carrier_serve() {
     fi
   else
     copy=$taken/$carrier_id.copy
-    if ! dd if="$taken/$carrier_id" of="$copy" bs=$(( MAIL_LIMIT + 1 )) count=1 iflag=fullblock,nofollow,nonblock status=none 2> /dev/null; then
+    if ! dd if="$taken/$carrier_id" of="$copy" bs=$((MAIL_LIMIT + 1)) count=1 iflag=fullblock,nofollow,nonblock status=none 2> /dev/null; then
       rm -f -- "$taken/$carrier_id" "$copy"
       carrier_refuse "$i" "$name" "$action" '[]' "it could not be read at once; it is removed"
     else
       size=$(stat -c %s -- "$copy")
-      if (( size > MAIL_LIMIT )); then
+      if ((size > MAIL_LIMIT)); then
         carrier_refuse "$i" "$name" "$action" '[]' "it is more than 256 kB, 256,000 bytes"
       elif [[ -n $client_hash && $(sha_of "$copy") != "$client_hash" ]]; then
         carrier_refuse "$i" "$name" "$action" '[]' "the published SHA-256 does not match the complete request"
@@ -4326,7 +4647,9 @@ carrier_serve() {
         if [[ $(jq -r '.ok' <<< "$verdict") != true ]]; then
           carrier_refuse "$i" "$name" "$action" "$targets" "$(jq -r '.reason' <<< "$verdict")"
         elif [[ $action == mail ]]; then
-          carrier_progress '.stage = "delivering"' || { carrier_release; return 1; }
+          carrier_progress '.stage = "delivering"' || {
+            carrier_release; return 1
+          }
           mapfile -d '' -t readers < <(jq --raw-output0 '.readers[]' <<< "$verdict")
           mapfile -d '' -t keep < <(jq --raw-output0 '.keep[]' <<< "$verdict")
           carrier_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -4337,25 +4660,31 @@ carrier_serve() {
           done
           paths+=("${seat_boxes[i]}/sent/$carrier_id.md")
           copied=1
-          { printf '%s\n' "id: $carrier_id" "at: $carrier_at" "from: ${seat_names[i]}" "${keep[@]}" ---
-            tail -c "+$(( $(jq -r '.offset' <<< "$verdict") + 1 ))" -- "$copy"; } > "$file" || copied=0
+          {
+            printf '%s\n' "id: $carrier_id" "at: $carrier_at" "from: ${seat_names[i]}" "${keep[@]}" ---
+            tail -c "+$(($(jq -r '.offset' <<< "$verdict") + 1))" -- "$copy"
+          } > "$file" || copied=0
           for p in "${paths[@]}"; do
-            (( copied )) && { cp -- "$file" "$store/$p" || copied=0; }
+            ((copied)) && { cp -- "$file" "$store/$p" || copied=0; }
           done
           delivered=0
-          if (( copied )) && carrier_git add -- "${paths[@]}" > /dev/null 2>&1 \
+          if ((copied)) && carrier_git add -- "${paths[@]}" > /dev/null 2>&1 \
             && carrier_git commit -q -m "deliver $carrier_id" > /dev/null 2>&1; then
             delivered=1
-          elif (( copied )); then
+          elif ((copied)); then
             if ! subject=$(carrier_git log -1 --format=%s 2> /dev/null); then
               carrier_release
               return 1
             fi
             [[ $subject == "deliver $carrier_id" ]] && delivered=1
           fi
-          if (( delivered )); then
-            carrier_wake_note "$carrier_at" "${seat_names[i]}" "${readers[@]}" || { carrier_release; return 1; }
-            carrier_answer "${request_answers:-${seat_answers[i]}}" "$name" "ok $carrier_id" || { carrier_release; return 1; }
+          if ((delivered)); then
+            carrier_wake_note "$carrier_at" "${seat_names[i]}" "${readers[@]}" || {
+              carrier_release; return 1
+            }
+            carrier_answer "${request_answers:-${seat_answers[i]}}" "$name" "ok $carrier_id" || {
+              carrier_release; return 1
+            }
             carrier_record "${seat_names[i]}" "$name" mail "$targets" ok ""
           else
             carrier_git reset -q > /dev/null 2>&1
@@ -4428,8 +4757,10 @@ carrier_serve() {
       rm -f -- "$copy"
     fi
   fi
-  if (( carrier_finished )); then
-    [[ $action != mail ]] || carrier_delivery_clear || { carrier_release; return 1; }
+  if ((carrier_finished)); then
+    [[ $action != mail ]] || carrier_delivery_clear || {
+      carrier_release; return 1
+    }
     rm -f -- "$taken/$carrier_id" "$fcomms/serving"
   fi
   carrier_release
@@ -4459,7 +4790,7 @@ carrier_wake_decision() {
 carrier_cleared_more() {
   # Whether reader $1's room is cleared more than writer $2's: a smaller number, and a room with no number is cleared least.
   local reader=${seat_number[$1]} writer=${seat_number[$2]}
-  [[ $reader != null && ( $writer == null || reader -lt writer ) ]]
+  [[ $reader != null && ($writer == null || reader -lt writer) ]]
 }
 
 carrier_wake_note() {
@@ -4477,7 +4808,7 @@ carrier_wake_note() {
     if [[ $p == "$writer" ]]; then
       carrier_wake_decision "$p" none "the writer's own mail is pointed out to no one (5.79)" || return 1
     elif [[ -n ${seat_own[j]} && -n $w ]] && carrier_cleared_more "$j" "$w"; then
-      carrier_wake_decision "$p" withheld "the room of $p, at ${seat_number[j]}, is cleared more than the writer's, $( [[ ${seat_number[w]} == null ]] && printf 'with no number' || printf 'at %s' "${seat_number[w]}" ), and its kind wakes by itself on its floor, as ${seat_own[j]} rules (5.124 point 8, 5.125 point 17)" || return 1
+      carrier_wake_decision "$p" withheld "the room of $p, at ${seat_number[j]}, is cleared more than the writer's, $([[ ${seat_number[w]} == null ]] && printf 'with no number' || printf 'at %s' "${seat_number[w]}"), and its kind wakes by itself on its floor, as ${seat_own[j]} rules (5.124 point 8, 5.125 point 17)" || return 1
     elif [[ -n ${seat_wake[j]} || ${seat_pending[j]-} == true ]]; then
       due+=("${seat_boxes[j]}")
     else
@@ -4513,10 +4844,10 @@ carrier_clear_read_receipts() {
   local i=$1 box=${seat_boxes[$1]} file id stamp journal pending protected
   local -a receipts=("${seat_out[i]}"/.workplace-read-*) journals=()
   local -A keep=()
-  (( ${#receipts[@]} )) || return 0
+  ((${#receipts[@]})) || return 0
   if [[ -n ${state_dir-} ]]; then journals=("$state_dir"/floors/*/comms/serving); fi
   [[ ! -f $fcomms/serving ]] || journals+=("$fcomms/serving")
-  stamp=$(stat -c '%d:%i:%y:%z' -- "${seat_out[i]}" "$store/$box/in" "$comms/wake.json" "${journals[@]}" 2>/dev/null) || return 0
+  stamp=$(stat -c '%d:%i:%y:%z' -- "${seat_out[i]}" "$store/$box/in" "$comms/wake.json" "${journals[@]}" 2> /dev/null) || return 0
   [[ $stamp != "${read_receipt_stamps[i]-}" ]] || return 0
 
   carrier_hold || return 0
@@ -4525,9 +4856,13 @@ carrier_clear_read_receipts() {
   journals=()
   if [[ -n ${state_dir-} ]]; then journals=("$state_dir"/floors/*/comms/serving); fi
   [[ ! -f $fcomms/serving ]] || journals+=("$fcomms/serving")
-  pending=$(jq -r --arg b "$box" '.seats[$b].ids[]?' "$comms/wake.json") || { carrier_release; return 1; }
-  if (( ${#journals[@]} )); then
-    protected=$(jq -er '.id | if type == "string" then . else error("missing request ID") end' "${journals[@]}") || { carrier_release; return 0; }
+  pending=$(jq -r --arg b "$box" '.seats[$b].ids[]?' "$comms/wake.json") || {
+    carrier_release; return 1
+  }
+  if ((${#journals[@]})); then
+    protected=$(jq -er '.id | if type == "string" then . else error("missing request ID") end' "${journals[@]}") || {
+      carrier_release; return 0
+    }
     pending+=${pending:+$'\n'}$protected
   fi
   while IFS= read -r id; do [[ -z $id ]] || keep[$id]=1; done <<< "$pending"
@@ -4535,11 +4870,15 @@ carrier_clear_read_receipts() {
     id=${file##*/.workplace-read-}
     [[ $id =~ ^[0-9]{8}T[0-9]{6}Z-[0-9]{6,}$ && -z ${keep[$id]+x} && -f $file && ! -L $file ]] || continue
     [[ -f $store/$box/in/$id.md ]] || continue
-    if carrier_git cat-file -e "HEAD:$box/in/$id.md" 2>/dev/null; then
-      rm -f -- "$file" || { carrier_release; return 1; }
+    if carrier_git cat-file -e "HEAD:$box/in/$id.md" 2> /dev/null; then
+      rm -f -- "$file" || {
+        carrier_release; return 1
+      }
     else
       # A file can exist before its commit. Its delivery changes the journal or the due index.
-      [[ $? == 128 ]] || { carrier_release; return 0; }
+      [[ $? == 128 ]] || {
+        carrier_release; return 0
+      }
     fi
   done
   carrier_release
@@ -4550,9 +4889,9 @@ carrier_clear_read_receipts() {
 carrier_pending_reads() {
   local i=$1 box=${seat_boxes[$1]} journal=$fcomms/.pointing/${seat_boxes[$1]} id ack sum result eligible
   local -a read_ids=() receipts=("${seat_out[i]}"/.workplace-read-*)
-  (( ${#receipts[@]} )) && [[ ! -e $journal ]] || return 0
+  ((${#receipts[@]})) && [[ ! -e $journal ]] || return 0
   carrier_clear_read_receipts "$i" || return 1
-  if (( $# == 3 )); then
+  if (($# == 3)); then
     eligible=$(jq -r --argjson due "$3" '.[] | select(. as $id | $due | index($id) != null)' <<< "$2") || return 1
   else
     eligible=$(jq -r --arg box "$box" '.seats[$box].ids[]?' "$comms/wake.json") || return 1
@@ -4565,11 +4904,11 @@ carrier_pending_reads() {
     sum=$(carrier_git cat-file blob "HEAD:$box/in/$id.md" | sha256sum)
     result=$?
     carrier_release
-    (( result == 0 )) || return 1
-    if dd if="$ack" bs=69 count=1 iflag=nofollow,nonblock,fullblock status=none 2> /dev/null |
-        cmp -s - <(printf '%s\n' "$sum"); then read_ids+=("$id"); fi
+    ((result == 0)) || return 1
+    if dd if="$ack" bs=69 count=1 iflag=nofollow,nonblock,fullblock status=none 2> /dev/null \
+      | cmp -s - <(printf '%s\n' "$sum"); then read_ids+=("$id"); fi
   done <<< "$eligible"
-  (( ${#read_ids[@]} )) || return 0
+  ((${#read_ids[@]})) || return 0
   jq -nc --arg box "$box" --arg target "${seat_names[i]}" --argjson rec "$(stat -c %s -- "$comms_record")" \
     --argjson start "$EPOCHSECONDS" --args '{box:$box,target:$target,ids:$ARGS.positional,start:$start,rec:$rec,
       outcome:"read",reason:"the seat returned the digest of its delivered letter"}' "${read_ids[@]}" \
@@ -4588,24 +4927,28 @@ carrier_claude_notice() {
     last=$(stat -c %Y -- "$marker") || return 1
   fi
   carrier_pending_reads "$i" "$previous" "$batch" || return 1
-  [[ ! -e $journal ]] && (( ! hold_over )) || return 0
+  [[ ! -e $journal ]] && ((! hold_over)) || return 0
   [[ $batch != '[]' || -f $marker ]] || return 0
-  if [[ $batch == '[]' ]]; then rm -f -- "$marker"; return; fi
+  if [[ $batch == '[]' ]]; then
+    rm -f -- "$marker"; return
+  fi
   [[ $batch != "$previous" ]] || return 0
   local settled
   settled=$(jq -r --arg box "$box" '.seats[$box].last // 0' "$comms/wake.json") || return 1
-  if (( EPOCHSECONDS - last < WAKE_PERIOD || EPOCHSECONDS - settled < WAKE_PERIOD )); then
+  if ((EPOCHSECONDS - last < WAKE_PERIOD || EPOCHSECONDS - settled < WAKE_PERIOD)); then
     # Withdraw confirmed IDs immediately. Additional arrivals can join the marker after the cooldown.
     batch=$(jq -c --argjson due "$batch" 'map(select(. as $id | $due | index($id) != null))' <<< "$previous") || return 1
     [[ $batch != "$previous" ]] || return 0
-    if [[ $batch == '[]' ]]; then rm -f -- "$marker"; return; fi
+    if [[ $batch == '[]' ]]; then
+      rm -f -- "$marker"; return
+    fi
   fi
   if [[ -n $run_floor && ${floor_unenforced-0} == 1 ]]; then visible=$mail_path/${seat_names[i]}; fi
   line=$(jq -r --arg path "$visible" '"mail: \(length) new, newest \(.[-1]).md, in \($path)/in, and the page \($path)/README.md says what this line is"' <<< "$batch") || return 1
   tmp=$(mktemp -- "${seat_answers[i]}/.notice.XXXXXXXX") || return 1
   if jq -c --arg text "$line" --argjson old "$previous" '
-      {version:1,ids:.,text:$text} + (if (. - $old | length) == 0 then {notify:false} else {} end)' <<< "$batch" > "$tmp" &&
-      chmod 0400 -- "$tmp" && mv -fT -- "$tmp" "$marker"; then return 0; fi
+      {version:1,ids:.,text:$text} + (if (. - $old | length) == 0 then {notify:false} else {} end)' <<< "$batch" > "$tmp" \
+    && chmod 0400 -- "$tmp" && mv -fT -- "$tmp" "$marker"; then return 0; fi
   rm -f -- "$tmp"
   return 1
 }
@@ -4613,11 +4956,11 @@ carrier_claude_notice() {
 carrier_wake() {
   local i n seen ready out mark text sum outcome reason typed entry count ids last visible_mail inbox
   local -a shown
-  (( wake_any )) || return 0
+  ((wake_any)) || return 0
   [[ -f $comms/wake.json ]] || return 0
   for i in "${own[@]}"; do
     exec 5>&-
-    (( carrier_stop )) && break
+    ((carrier_stop)) && break
     if [[ ${seat_notice[i]-} == claude-hook ]]; then
       carrier_claude_notice "$i" || return 1
       continue
@@ -4627,14 +4970,14 @@ carrier_wake() {
     fi
     if [[ ${seat_pending[i]-} == true || ${seat_notice[i]-} == screen-pattern ]]; then
       carrier_pending_reads "$i" || return 1
-      [[ ${seat_pending[i]-} != true ]] && (( ! hold_over )) || continue
+      [[ ${seat_pending[i]-} != true ]] && ((! hold_over)) || continue
     fi
     [[ -n ${seat_wake[i]} && -n ${seat_pane[i]-} ]] || continue
     [[ -z $run_floor || ${carrier_transport_ok-1} == 1 ]] || continue
     entry=$(jq -c --arg b "${seat_boxes[i]}" '.seats[$b] // empty' "$comms/wake.json" 2> /dev/null) || continue
     [[ -n $entry ]] || continue
     count=$(jq -r '.count // 0' <<< "$entry") last=$(jq -r '.last // 0' <<< "$entry") ids=$(jq -r '(.ids // []) | join(" ")' <<< "$entry")
-    [[ $count =~ ^[0-9]+$ && $last =~ ^[0-9]+$ && -n $ids ]] && (( count > 0 && EPOCHSECONDS - last >= WAKE_PERIOD )) || continue
+    [[ $count =~ ^[0-9]+$ && $last =~ ^[0-9]+$ && -n $ids ]] && ((count > 0 && EPOCHSECONDS - last >= WAKE_PERIOD)) || continue
     visible_mail=$mail_path
     [[ -n $run_floor && ${floor_unenforced-0} == 1 ]] && visible_mail=$mail_path/${seat_names[i]}
     inbox=$visible_mail/in
@@ -4652,12 +4995,14 @@ carrier_wake() {
     [[ $out == *$'\n'* ]] && out=${out#*$'\n'} || out=""
     mapfile -t shown <<< "$out"
     ready=0 seen=0
-    for (( n = ${#shown[@]} - 1; n >= 0 && seen < 5; n-- )); do
+    for ((n = ${#shown[@]} - 1; n >= 0 && seen < 5; n--)); do
       [[ -n ${shown[n]} ]] || continue
-      seen=$(( seen + 1 ))
-      if [[ ${shown[n]} =~ ${seat_wake[i]} ]]; then ready=1; break; fi
+      seen=$((seen + 1))
+      if [[ ${shown[n]} =~ ${seat_wake[i]} ]]; then
+        ready=1; break
+      fi
     done
-    (( ready )) || continue
+    ((ready)) || continue
     text="mail: $count new, newest ${ids##* }.md, in $inbox, and the page $visible_mail/README.md says what this line is"
     sum=$(printf '%s' "$text" | sha256sum)
     jq -nc --arg box "${seat_boxes[i]}" --arg target "${seat_names[i]}" --arg ids "$ids" \
@@ -4685,7 +5030,6 @@ carrier_wake() {
   carrier_settle
 }
 
-
 carrier_pointer_record() {
   local file=$1 journal target ids outcome reason rec written line found
   journal=$(jq -ce 'select(.ids | type == "array")' "$file") || return 1
@@ -4700,7 +5044,7 @@ carrier_pointer_record() {
       && mv -fT -- "$fcomms/.pointing.new" "$file" || return 1
   fi
   written=$(jq -r 'if has("length") then "\(.length) \(.sha256)" else "" end' <<< "$journal")
-  found=$(tail -c "+$(( rec + 1 ))" -- "$comms_record" | jq -R -s -c --arg target "$target" --arg ids "$ids" --arg outcome "$outcome" --arg written "$written" \
+  found=$(tail -c "+$((rec + 1))" -- "$comms_record" | jq -R -s -c --arg target "$target" --arg ids "$ids" --arg outcome "$outcome" --arg written "$written" \
     '[split("\n")[] | fromjson? | objects | select(.action == "wake" and .target == [$target] and .covers == ($ids | split(" ")) and .outcome == $outcome and (if $written == "" then has("length") | not else "\(.length) \(.sha256)" == $written end))][0] // empty')
   [[ -z $found ]] || return 0
   line=$(carrier_wake_record "$target" "$ids" "$outcome" "$reason" "$written") || return 1
@@ -4711,11 +5055,13 @@ carrier_settle() {
   [[ -n $fcomms && -d $fcomms/.pointing ]] || return 0
   local file journal pend_box pend_ids pend_outcome pend_last failed=0
   local -a journals=("$fcomms"/.pointing/*)
-  (( ${#journals[@]} )) || return 0
+  ((${#journals[@]})) || return 0
   for file in "${journals[@]}"; do carrier_pointer_record "$file" || return 1; done
   carrier_hold ${1-} || return 1
   for file in "${journals[@]}"; do
-    journal=$(jq -c . "$file") || { failed=1; break; }
+    journal=$(jq -c . "$file") || {
+      failed=1; break
+    }
     pend_box=$(jq -r .box <<< "$journal")
     pend_ids=$(jq -r '.ids | join(" ")' <<< "$journal")
     pend_outcome=$(jq -r '.outcome // "unknown"' <<< "$journal")
@@ -4731,8 +5077,12 @@ carrier_settle() {
             | .count = (.ids | length)
             | .since = (if .count == 0 then null else (([.times[]?] | min) // .since) end)
           else . end)
-      end' "$pend_box" "$pend_last" "$pend_outcome" "$pend_ids"; then failed=1; break; fi
-    rm -f -- "$file" || { failed=1; break; }
+      end' "$pend_box" "$pend_last" "$pend_outcome" "$pend_ids"; then
+      failed=1; break
+    fi
+    rm -f -- "$file" || {
+      failed=1; break
+    }
   done
   carrier_release
   return "$failed"
@@ -4755,7 +5105,9 @@ carrier_close_wakes() {
   for box in "${boxes[@]}"; do
     [[ $box != */* && $box != .* && -n $box ]] || continue
     j=""
-    for target in "${!seat_boxes[@]}"; do [[ ${seat_boxes[target]} == "$box" ]] && { j=$target; break; }; done
+    for target in "${!seat_boxes[@]}"; do [[ ${seat_boxes[target]} == "$box" ]] && {
+      j=$target; break
+    }; done
     if [[ -z $j ]]; then
       reason="no build makes the seat $box"
     elif [[ -n $run_floor && ${seat_fl[j]} != "$run_floor" ]]; then
@@ -4765,15 +5117,25 @@ carrier_close_wakes() {
       reason="the kind $kind of ${seat_names[j]} has no wake now"
     else continue; fi
     carrier_hold || return 1
-    entry=$(jq -c --arg box "$box" '.seats[$box] // empty' "$comms/wake.json") || { carrier_release; return 1; }
-    if [[ -z $entry || -e $fcomms/.pointing/$box ]]; then carrier_release; continue; fi
-    if carrier_closed_claimed "$box"; then carrier_release; continue; fi
+    entry=$(jq -c --arg box "$box" '.seats[$box] // empty' "$comms/wake.json") || {
+      carrier_release; return 1
+    }
+    if [[ -z $entry || -e $fcomms/.pointing/$box ]]; then
+      carrier_release; continue
+    fi
+    if carrier_closed_claimed "$box"; then
+      carrier_release; continue
+    fi
     old_floor=$(jq -r '.floor // ""' <<< "$entry")
     if [[ -n $old_floor && -z ${b_floor[$old_floor]+x} ]]; then reason="no build makes the floor $old_floor"; fi
     jq -nc --arg box "$box" --arg reason "$reason" --argjson entry "$entry" --argjson start "$EPOCHSECONDS" --argjson rec "$(stat -c %s -- "$comms_record")" \
       '{box:$box,target:($entry.name // $box),ids:($entry.ids // []),start:$start,rec:$rec,outcome:"closed",reason:$reason}' \
-      > "$fcomms/.pointing.new" && mv -fT -- "$fcomms/.pointing.new" "$fcomms/.pointing/$box" || { carrier_release; return 1; }
-    carrier_wake_put "" "" 'del(.seats[$ARGS.positional[0]])' "$box" || { carrier_release; return 1; }
+      > "$fcomms/.pointing.new" && mv -fT -- "$fcomms/.pointing.new" "$fcomms/.pointing/$box" || {
+      carrier_release; return 1
+    }
+    carrier_wake_put "" "" 'del(.seats[$ARGS.positional[0]])' "$box" || {
+      carrier_release; return 1
+    }
     carrier_release
     carrier_pointer_record "$fcomms/.pointing/$box" || return 1
   done
@@ -4786,7 +5148,10 @@ carrier_record_mend() {
   # writes parses by itself (5.153). The torn bytes stay as they were, a line of their own, which parses as nothing
   # unless the stop fell just before the newline; the chain covers them and the newline after them as every byte.
   [[ -s $comms_record ]] || return 0
-  [[ $(tail -c 1 -- "$comms_record"; printf .) == $'\n.' ]] && return 0
+  [[ $(
+    tail -c 1 -- "$comms_record"
+    printf .
+  ) == $'\n.' ]] && return 0
   printf '\n' >> "$comms_record"
 }
 
@@ -4795,7 +5160,9 @@ carrier_recover() {
   local journal box request action seat answers reason base commit="" line stage rec found record written targets attempts lookup range ref absent noted
   local carrier_noting_recovery=1
   [[ -f $fcomms/serving ]] || return 0
-  journal=$(jq -c '.' "$fcomms/serving" 2> /dev/null) || { rm -f -- "$fcomms/serving"; return 0; }
+  journal=$(jq -c '.' "$fcomms/serving" 2> /dev/null) || {
+    rm -f -- "$fcomms/serving"; return 0
+  }
   carrier_id=$(jq -r '.id' <<< "$journal") box=$(jq -r '.box' <<< "$journal") request=$(jq -r '.request' <<< "$journal")
   action=$(jq -r '.action' <<< "$journal") seat=$(jq -r '.seat' <<< "$journal") base=$(jq -r '.base // ""' <<< "$journal")
   local return_out=$comms/$box/out client_request=false client_ledger="" client_key
@@ -4815,7 +5182,7 @@ carrier_recover() {
   rec=$(jq -r '.rec // -1' <<< "$journal")
   found=""
   if [[ $rec =~ ^[0-9]+$ && -f $comms_record ]]; then
-    found=$(tail -c "+$(( rec + 1 ))" -- "$comms_record" | jq -R -s -c --arg id "$carrier_id" --arg seat "$seat" --arg request "$request" --arg action "$action" \
+    found=$(tail -c "+$((rec + 1))" -- "$comms_record" | jq -R -s -c --arg id "$carrier_id" --arg seat "$seat" --arg request "$request" --arg action "$action" \
       '[split("\n")[] | fromjson? | objects | select(.id == $id and .seat == $seat and .request == $request and .action == $action)][0] // empty')
   fi
   if [[ -n $found ]] || [[ $stage == recorded ]]; then
@@ -4838,7 +5205,7 @@ carrier_recover() {
   fi
   if [[ $stage == named || $stage == taken || $stage == returning ]]; then
     if [[ -e $taken/$carrier_id || -L $taken/$carrier_id ]]; then
-      if [[ $return_out != "$comms/$box/out" || ( ! -e $return_out/$request && ! -L $return_out/$request ) ]]; then
+      if [[ $return_out != "$comms/$box/out" || (! -e $return_out/$request && ! -L $return_out/$request) ]]; then
         carrier_progress '.stage = "returning"' || return 1
         if mv "${return_flags[@]}" -- "$taken/$carrier_id" "$return_out/$request" && [[ ! -e $taken/$carrier_id && ! -L $taken/$carrier_id ]]; then
           rm -f -- "$taken/$carrier_id.copy" "$fcomms/serving"
@@ -4861,12 +5228,14 @@ carrier_recover() {
     elif jq -e 'has("base") and .base == ""' <<< "$journal" > /dev/null 2>&1; then
       range=HEAD
     fi
-    if (( lookup == 0 )); then
+    if ((lookup == 0)); then
       if [[ -n $range ]]; then
         line=$(carrier_git log --format='%H%x09%s' "$range" 2> /dev/null) || lookup=$?
-        if (( lookup == 0 )); then
+        if ((lookup == 0)); then
           while IFS=$'\t' read -r found reason; do
-            [[ $reason == "deliver $carrier_id" ]] && { commit=$found; break; }
+            [[ $reason == "deliver $carrier_id" ]] && {
+              commit=$found; break
+            }
           done <<< "$line"
         fi
       else
@@ -4874,17 +5243,17 @@ carrier_recover() {
         [[ ${line#*$'\t'} == "deliver $carrier_id" ]] && commit=${line%%$'\t'*}
       fi
     fi
-    if (( lookup == 128 )) && [[ -z $base ]]; then
+    if ((lookup == 128)) && [[ -z $base ]]; then
       if ref=$(carrier_git symbolic-ref -q HEAD 2> /dev/null); then
         absent=0
         carrier_git show-ref --verify --quiet "$ref" > /dev/null 2>&1 || absent=$?
-        (( absent == 1 )) && lookup=0
+        ((absent == 1)) && lookup=0
       fi
     fi
-    if (( lookup != 0 )); then
+    if ((lookup != 0)); then
       attempts=$(jq -r '.lookupFailures // 0' <<< "$journal")
-      carrier_progress --argjson n "$(( attempts + 1 ))" '.lookupFailures = $n' || return 1
-      (( attempts >= 2 )) || return 1
+      carrier_progress --argjson n "$((attempts + 1))" '.lookupFailures = $n' || return 1
+      ((attempts >= 2)) || return 1
       reason="the carrier could not tell whether this was delivered; look in the store for deliver $carrier_id before resubmitting this request"
       if [[ -d $answers ]]; then carrier_answer "$answers" "$request" "refused $reason" || return 1; fi
       carrier_record "$seat" "$request" mail '[]' refused "$reason" || return 1
@@ -4904,14 +5273,16 @@ carrier_recover() {
     if [[ $delivered_at =~ ^[0-9]+$ ]]; then delivered_at=$(date -u -d "@$delivered_at" +%Y-%m-%dT%H:%M:%SZ); else delivered_at=$(date -u +%Y-%m-%dT%H:%M:%SZ); fi
     noted=0
     if [[ -f $comms/wake.json ]] && jq -e --arg id "$carrier_id" '.delivered | has($id)' "$comms/wake.json" > /dev/null 2>&1; then noted=1; fi
-    if (( listed )); then
+    if ((listed)); then
       while IFS= read -r -d '' path; do
         [[ $path == */in/"$carrier_id".md ]] || continue
         box_in=${path%/in/"$carrier_id".md} j=""
-        for k in "${!seat_boxes[@]}"; do [[ ${seat_boxes[k]} == "$box_in" ]] && { j=$k; break; }; done
+        for k in "${!seat_boxes[@]}"; do [[ ${seat_boxes[k]} == "$box_in" ]] && {
+          j=$k; break
+        }; done
         if [[ -n $j ]]; then reader=${seat_names[j]}; else reader=$box_in; fi
         names+=("$reader")
-        (( noted )) && continue
+        ((noted)) && continue
         carrier_decided "$reader" && continue
         if [[ -z $j ]]; then
           carrier_wake_decision "$reader" none "the build no longer makes this seat, so no pointer is typed for it" || return 1
@@ -4923,8 +5294,8 @@ carrier_recover() {
     rm -f -- "$taken/recovered.paths"
     if [[ -d $answers ]]; then carrier_answer "$answers" "$request" "ok $carrier_id" || return 1; fi
     reason="the carrier stopped after it delivered this, and answers it as it starts again"
-    (( listed )) || reason+="; the readers of its commit could not be read, so it decides for none"
-    if (( ${#names[@]} )); then targets=$(printf '%s\n' "${names[@]}" | jq -R -n -c '[inputs]') || targets='[]'; else targets='[]'; fi
+    ((listed)) || reason+="; the readers of its commit could not be read, so it decides for none"
+    if ((${#names[@]})); then targets=$(printf '%s\n' "${names[@]}" | jq -R -n -c '[inputs]') || targets='[]'; else targets='[]'; fi
     carrier_record "$seat" "$request" mail "$targets" ok "$reason"
   else
     if [[ $action == mail ]]; then
@@ -4951,7 +5322,7 @@ carrier_recover() {
       carrier_record "$seat" "$request" "$action" '[]' refused "$reason" || return 1
     fi
   fi
-  (( carrier_finished )) || return 1
+  ((carrier_finished)) || return 1
   [[ $action != mail ]] || carrier_delivery_clear || return 1
   rm -f -- "$taken/$carrier_id" "$taken/$carrier_id.copy" "$taken/$carrier_id.mail" "$fcomms/serving"
 }
@@ -4970,7 +5341,7 @@ chain_save() {
   local rel state_file=$records_dir/chain.state
   for rel in "${!chain_offset[@]}"; do
     printf '%s\t%s\t%s\n' "$rel" "${chain_offset[$rel]}" "${chain_hash[$rel]}"
-  done | jq -R -s --arg failed "$chain_failed" --argjson refusing "$(( chain_refusing ? 1 : 0 ))" '
+  done | jq -R -s --arg failed "$chain_failed" --argjson refusing "$((chain_refusing ? 1 : 0))" '
     {files: (split("\n")[:-1] | map(split("\t") | {key: .[0], value: {offset: (.[1] | tonumber), hash: .[2]}}) | from_entries)}
     + (if $failed == "" then {} else {failed: $failed, refusing: ($refusing == 1)} end)' > "$state_file.new" && mv -f -- "$state_file.new" "$state_file"
 }
@@ -4988,9 +5359,12 @@ chain_one() {
   size=$(stat -c %s -- "$file" 2> /dev/null) || return 0
   offset=${chain_offset[$rel]:-0}
   prev=${chain_hash[$rel]:-0000000000000000000000000000000000000000000000000000000000000000}
-  (( size > offset )) || return 0
-  length=$(( size - offset ))
-  hash=$({ printf '%s' "$prev"; tail -c "+$(( offset + 1 ))" -- "$file" | head -c "$length"; } | sha256sum)
+  ((size > offset)) || return 0
+  length=$((size - offset))
+  hash=$({
+    printf '%s' "$prev"
+    tail -c "+$((offset + 1))" -- "$file" | head -c "$length"
+  } | sha256sum)
   hash=${hash%% *}
   entry=$(jq -n -c --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg w "$chain_workplace" --arg m "$chain_mark" --arg s "$seat" --arg f "$rel" \
     --argjson o "$offset" --argjson l "$length" --arg h "$hash" --arg p "$prev" \
@@ -5008,7 +5382,7 @@ chain_one() {
 carrier_chain() {
   local i file
   [[ -n $chain_sink ]] || return 0
-  (( ${1-0} || EPOCHSECONDS - chain_last >= CHAIN_PERIOD )) || return 0
+  ((${1-0} || EPOCHSECONDS - chain_last >= CHAIN_PERIOD)) || return 0
   chain_last=$EPOCHSECONDS
   for i in "${!record_names[@]}"; do
     for file in "${record_dirs[i]}"/*.pane "${record_dirs[i]}/unstored" "${record_dirs[i]}/gaps" "${record_dirs[i]}/signed"; do
@@ -5032,7 +5406,7 @@ carrier_watch() {
     result=0
     set=$(carrier_tmux if-shell -F -t "${record_pane[i]}" '#{||:#{pane_pipe},#{pane_dead}}' 'display-message -p kept' \
       "pipe-pane -O -t ${record_pane[i]} $(sh_quote "$(pipe_command "${record_dirs[i]}" "$record_limit")") ; display-message -p set" 2> /dev/null) || result=$?
-    if (( result == 124 || result == 137 )); then
+    if ((result == 124 || result == 137)); then
       printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "the carrier set the pipe again or tried to, and tmux did not answer within 3 seconds; a gap may stand here" >> "${record_dirs[i]}/gaps"
       continue
     fi
@@ -5080,12 +5454,15 @@ floor_record_links_refresh() (
     elif [[ -e $link ]]; then return 1; fi
     temporary=$state_home/.record-link.$BASHPID.$RANDOM
     ln -s -- "$target" "$temporary" || return 1
-    if ! mv -fT -- "$temporary" "$link"; then rm -f -- "$temporary"; return 1; fi
+    if ! mv -fT -- "$temporary" "$link"; then
+      rm -f -- "$temporary"; return 1
+    fi
   done < <(jq -c '.[]' <<< "$desired")
   while IFS= read -r row; do
     link=$(jq -r .path <<< "$row") target=$(jq -r .target <<< "$row")
     jq -e --arg p "$link" 'any(.[]; .path==$p)' <<< "$desired" > /dev/null && continue
-    if [[ -L $link && $(readlink -- "$link") == "$target" ]]; then rm -f -- "$link" || return 1
+    if [[ -L $link && $(readlink -- "$link") == "$target" ]]; then
+      rm -f -- "$link" || return 1
     elif [[ -e $link || -L $link ]]; then return 1; fi
   done < <(jq -c '.[]' <<< "$old")
   jq -nc --arg top "$top" --arg run "$mark" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson links "$desired" \
@@ -5093,14 +5470,15 @@ floor_record_links_refresh() (
 )
 
 cmd_record_links_end() {
-  (( $# == 2 )) && [[ $1 == /* ]] || die "record-links-end takes the state file and run mark" 2
+  (($# == 2)) && [[ $1 == /* ]] || die "record-links-end takes the state file and run mark" 2
   local file=$1 mark=$2 row link target
   [[ -e $file || -L $file ]] || return 0
   [[ -f $file && ! -L $file && $(stat -c %u -- "$file") == "$EUID" && $(stat -c %a -- "$file") == 600 ]] || return 1
   jq -e --arg run "$mark" '.run==$run and (.links|type)=="array"' "$file" > /dev/null || return 1
   while IFS= read -r row; do
     link=$(jq -r .path <<< "$row") target=$(jq -r .target <<< "$row")
-    if [[ -L $link && $(readlink -- "$link") == "$target" ]]; then rm -f -- "$link" || return 1
+    if [[ -L $link && $(readlink -- "$link") == "$target" ]]; then
+      rm -f -- "$link" || return 1
     elif [[ -e $link || -L $link ]]; then return 1; fi
   done < <(jq -c '.links[]' "$file")
   rm -f -- "$file"
@@ -5187,12 +5565,12 @@ cmd_carry() {
   locate
   # With floors each floor has its carrier, carry F, which serves its own floor's writers (5.160 point 8, 5.162).
   if [[ $b_layout == generations ]]; then
-    (( $# <= 1 )) || die "carry takes one floor; up starts it" 2
-    (( $# == 1 )) || die "with floors, carry names its floor: workplace carry F; up starts it" 2
+    (($# <= 1)) || die "carry takes one floor; up starts it" 2
+    (($# == 1)) || die "with floors, carry names its floor: workplace carry F; up starts it" 2
     [[ -n $1 && -n ${b_floor[$1]+x} ]] || die "the build has no floor $1" 2
     floor_scope "$1"
   else
-    (( $# == 0 )) || die "carry takes no arguments; up starts it" 2
+    (($# == 0)) || die "carry takes no arguments; up starts it" 2
   fi
   umask 077
   verify_build ${run_floor:+"$run_floor"} || die "the carrier serves only a verified build" 2
@@ -5200,7 +5578,10 @@ cmd_carry() {
   [[ -f $mail || -f $records ]] || die "the build holds no mail and keeps no record, and the carrier has nothing to do" 2
   [[ -d $run_dir/carrier ]] || die "the carrier is started by up, which makes $run_dir/carrier" 2
   cd -- "$run_dir/carrier" || die "cannot enter $run_dir/carrier" 2
-  if [[ -f $mail ]]; then state_dir=$(jq -r '.state' "$mail"); else state_dir=$(jq -r '.state' "$records"); state_dir=${state_dir%/floors/"$run_floor"}; fi
+  if [[ -f $mail ]]; then state_dir=$(jq -r '.state' "$mail"); else
+    state_dir=$(jq -r '.state' "$records")
+    state_dir=${state_dir%/floors/"$run_floor"}
+  fi
   floor_state=$state_dir${run_floor:+/floors/$run_floor}
   if [[ -n $run_floor ]]; then
     [[ -d $floor_state && ! -L $floor_state ]] || die "the floor $run_floor's state $floor_state is missing; build again" 2
@@ -5262,9 +5643,9 @@ cmd_carry() {
     fi
   fi
   : > "$run_dir/carrier/ready"
-  while (( ! carrier_stop )) && [[ ! -f $run_dir/state.json && -d $run_dir/carrier ]]; do carrier_pause 0.2; done
+  while ((! carrier_stop)) && [[ ! -f $run_dir/state.json && -d $run_dir/carrier ]]; do carrier_pause 0.2; done
   if [[ ! -f $run_dir/state.json ]]; then
-    (( ${#record_names[@]} )) && carrier_chain 1
+    ((${#record_names[@]})) && carrier_chain 1
     exit 0
   fi
   carrier_setpriv=$(jq -r '.slots[(["program", "setpriv"] | tojson)] // ""' "$run_dir/state.json")
@@ -5281,18 +5662,19 @@ cmd_carry() {
   # A pass: a pointer that waits to be settled first; then, while a journal stands, recovery in a hold of its own; then
   # one request of each of the floor's writers, a hold each; then the pointers. After a try of the store's lock that
   # fails, the pass tries no more, and its pipes and chain go on (5.162 point 1).
-  while (( ! carrier_stop )) && [[ -d $run_dir/carrier ]]; do
+  while ((! carrier_stop)) && [[ -d $run_dir/carrier ]]; do
     carrier_pass_begin
     carrier_index_ok=1
     if ! carrier_reload; then
       carrier_index_ok=0
-      if (( EPOCHSECONDS - carrier_reload_warned >= 60 )); then
+      if ((EPOCHSECONDS - carrier_reload_warned >= 60)); then
         warn "the carrier could not verify the changed build; requests stay in out until it can read a complete index"
         carrier_reload_warned=$EPOCHSECONDS
       fi
     else carrier_reload_warned=0; fi
     if [[ -n $run_floor && ${floor_unenforced-0} == 1 ]]; then
-      if floor_record_links_refresh "$run_floor" "$carrier_run"; then record_links_fault=0
+      if floor_record_links_refresh "$run_floor" "$carrier_run"; then
+        record_links_fault=0
       elif [[ ${record_links_fault-0} == 0 ]]; then
         warn "the record links were not refreshed; their last stamp is kept"
         record_links_fault=1
@@ -5306,23 +5688,26 @@ cmd_carry() {
       floor_fault_recorded=0
     fi
     carrier_settle
-    if (( carrier_index_ok )) && [[ -n $store && -f $fcomms/serving ]] && carrier_hold; then
+    if ((carrier_index_ok)) && [[ -n $store && -f $fcomms/serving ]] && carrier_hold; then
       carrier_recover
       carrier_release
     fi
-    if (( carrier_index_ok )) && [[ -n $store && ! -f $fcomms/serving ]]; then
+    if ((carrier_index_ok)) && [[ -n $store && ! -f $fcomms/serving ]]; then
       for i in "${own[@]}"; do
-        (( carrier_stop || hold_over || ! carrier_index_ok )) && break
+        ((carrier_stop || hold_over || ! carrier_index_ok)) && break
         carrier_serve_turn "$i"
       done
     fi
-    (( carrier_stop || hold_over || ! carrier_index_ok )) || carrier_wake
-    (( carrier_stop || hold_over || ! carrier_index_ok )) || carrier_close_wakes
-    (( ${#record_names[@]} )) && { carrier_watch; carrier_chain; }
-    (( carrier_stop )) || carrier_pause 1
+    ((carrier_stop || hold_over || ! carrier_index_ok)) || carrier_wake
+    ((carrier_stop || hold_over || ! carrier_index_ok)) || carrier_close_wakes
+    ((${#record_names[@]})) && {
+      carrier_watch
+      carrier_chain
+    }
+    ((carrier_stop)) || carrier_pause 1
   done
   carrier_settle final
-  if (( ${#record_names[@]} )); then
+  if ((${#record_names[@]})); then
     carrier_chain 1
     carrier_pause 0.5
     carrier_chain 1
@@ -5348,7 +5733,7 @@ record_entries() {
 }
 
 cmd_record_once() {
-  [[ ${1-} == verify ]] && (( $# == 2 || $# == 3 )) \
+  [[ ${1-} == verify ]] && (($# == 2 || $# == 3)) \
     || die "record takes verify and a seat's name, then a day as YYYY-MM-DD, today by default, or unstored, gaps or signed; or verify --requests" 2
   local name=$2 day=${3-} records seat file rel since="" until="" size expected=0 prev=0000000000000000000000000000000000000000000000000000000000000000 entry at offset length hash previous got replayed key began_at
   local -A began=()
@@ -5357,7 +5742,7 @@ cmd_record_once() {
   if [[ $b_layout == generations ]]; then
     local floor
     if [[ $name == --requests ]]; then
-      (( $# == 3 )) || die "with floors, record verify --requests names its floor" 2
+      (($# == 3)) || die "with floors, record verify --requests names its floor" 2
       floor=$3
       [[ -n $floor && -n ${b_floor[$floor]+x} ]] || die "the build has no floor $floor" 2
     else
@@ -5391,7 +5776,7 @@ cmd_record_once() {
       *)
         [[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && since=$(date -u -d "$day" +%s 2> /dev/null) \
           || die "the day $day is not written YYYY-MM-DD, and is not unstored, gaps or signed" 2
-        until=$(( since + 86400 + VERIFY_MARGIN )) since=$(( since - VERIFY_MARGIN ))
+        until=$((since + 86400 + VERIFY_MARGIN)) since=$((since - VERIFY_MARGIN))
         rel="$(jq -r '.box' <<< "$seat")/$day.pane"
         file="$(jq -r '.dir' <<< "$seat")/$day.pane"
         ;;
@@ -5400,40 +5785,55 @@ cmd_record_once() {
   while IFS= read -r entry; do
     at=$(jq -r '.at' <<< "$entry") offset=$(jq -r '.offset' <<< "$entry") length=$(jq -r '.length' <<< "$entry")
     hash=$(jq -r '.hash' <<< "$entry") previous=$(jq -r '.previous' <<< "$entry")
-    [[ $offset =~ ^[0-9]+$ && $length =~ ^[0-9]+$ ]] || { say "$rel: the chain's entry of $at is not one the carrier writes"; return 1; }
+    [[ $offset =~ ^[0-9]+$ && $length =~ ^[0-9]+$ ]] || {
+      say "$rel: the chain's entry of $at is not one the carrier writes"; return 1
+    }
     replayed=0 key="$offset $previous"
-    if (( offset < expected )); then
+    if ((offset < expected)); then
       if [[ -z ${began[$key]+x} ]]; then
         say "$rel: the chain goes back from byte $expected to byte $offset at its entry of $at, to no place where an earlier entry began"
         return 1
       fi
       replayed=1 began_at=${began[$key]}
-    elif (( offset != expected )); then say "$rel: the chain skips from byte $expected to byte $offset at its entry of $at: an entry before it is missing"; return 1; fi
-    if (( ! replayed )) && [[ $previous != "$prev" ]]; then say "$rel: the chain is broken at its entry of $at: it names another hash before it than the one sent before"; return 1; fi
-    if [[ ! -f $file ]]; then say "$rel is gone; its chain covers $(( offset + length )) bytes, the first of them from its entry of $at"; return 1; fi
+    elif ((offset != expected)); then
+      say "$rel: the chain skips from byte $expected to byte $offset at its entry of $at: an entry before it is missing"; return 1
+    fi
+    if ((! replayed)) && [[ $previous != "$prev" ]]; then
+      say "$rel: the chain is broken at its entry of $at: it names another hash before it than the one sent before"; return 1
+    fi
+    if [[ ! -f $file ]]; then
+      say "$rel is gone; its chain covers $((offset + length)) bytes, the first of them from its entry of $at"; return 1
+    fi
     size=$(stat -c %s -- "$file")
-    if (( size < offset + length )); then
+    if ((size < offset + length)); then
       say "$rel is cut short at byte $size: its chain's entry of $at covers the $length bytes from byte $offset"
       return 1
     fi
-    got=$({ printf '%s' "$previous"; tail -c "+$(( offset + 1 ))" -- "$file" | head -c "$length"; } | sha256sum)
+    got=$({
+      printf '%s' "$previous"
+      tail -c "+$((offset + 1))" -- "$file" | head -c "$length"
+    } | sha256sum)
     if [[ ${got%% *} != "$hash" ]]; then
       say "$rel differs from its chain in the $length bytes from byte $offset, which its entry of $at covers"
       return 1
     fi
-    if (( replayed )); then
+    if ((replayed)); then
       say "$rel: its entry of $at covers again the bytes from byte $offset that its entry of $began_at began to cover: a carrier stopped after it sent that entry and before it saved the chain's state; both agree with the file"
     fi
     [[ -n ${began[$key]+x} ]] || began[$key]=$at
-    prev=$hash expected=$(( offset + length ))
+    prev=$hash expected=$((offset + length))
   done < <(record_entries "$records" "$rel" "$since" "$until")
   if [[ ! -f $file ]]; then
-    (( expected == 0 )) && { say "$rel: there is no such file, and no entry of the chain covers it"; return 0; }
+    ((expected == 0)) && {
+      say "$rel: there is no such file, and no entry of the chain covers it"; return 0
+    }
   fi
   size=$(stat -c %s -- "$file")
-  if (( expected == 0 )); then say "$rel: no entry of the chain covers it yet; it holds $size bytes"; return 0; fi
-  if (( size > expected )); then
-    say "$rel agrees with its chain up to byte $expected; it holds $size bytes, and the last $(( size - expected )) are not covered yet"
+  if ((expected == 0)); then
+    say "$rel: no entry of the chain covers it yet; it holds $size bytes"; return 0
+  fi
+  if ((size > expected)); then
+    say "$rel agrees with its chain up to byte $expected; it holds $size bytes, and the last $((size - expected)) are not covered yet"
   else
     say "$rel agrees with its chain up to byte $expected, its whole length"
   fi
@@ -5441,13 +5841,13 @@ cmd_record_once() {
 }
 
 cmd_carrier_end() {
-  (( $# == 2 )) && [[ $1 =~ ^[0-9]+$ ]] || die "carrier-end takes the carrier's process id and its mark" 2
+  (($# == 2)) && [[ $1 =~ ^[0-9]+$ ]] || die "carrier-end takes the carrier's process id and its mark" 2
   local pid=$1 ident=$2 now i fd
   now=$(stat -L -c %d:%i -- "/proc/$pid/cwd" 2> /dev/null) || return 0
   [[ $now == "$ident" ]] || return 0
   kill -TERM "$pid" 2> /dev/null || return 0
   exec {fd}<> <(:)
-  for (( i = 0; i < 100; i++ )); do
+  for ((i = 0; i < 100; i++)); do
     now=$(stat -L -c %d:%i -- "/proc/$pid/cwd" 2> /dev/null) || return 0
     [[ $now == "$ident" ]] || return 0
     read -r -t 0.1 -u "$fd" _
@@ -5457,7 +5857,7 @@ cmd_carrier_end() {
 }
 
 cmd_why_once() {
-  (( $# == 2 )) || die "why takes a seat's name and an absolute path" 2
+  (($# == 2)) || die "why takes a seat's name and an absolute path" 2
   local seat=$1 path=$2
   [[ $path == /* ]] || die "why takes an absolute path, not $path" 2
   need_jq
@@ -5483,11 +5883,11 @@ cmd_why_once() {
     file=$state_dir/$workplace/values.json
     if [[ -e $file || -L $file ]]; then
       mapfile -t problems < <(values_problems "$file")
-      if (( ${#problems[@]} )); then
+      if ((${#problems[@]})); then
         values_note=${problems[0]}
       else
         mapfile -d '' -t fields < <(value_places "$file" "$seat_key" "$names" false)
-        for (( i = 0; i < ${#fields[@]}; i += 2 )); do
+        for ((i = 0; i < ${#fields[@]}; i += 2)); do
           [[ -n ${fields[i + 1]} ]] && supplied=$(jq -c --arg n "${fields[i]}" --arg s "${fields[i + 1]}" '.[$n] = $s' <<< "$supplied")
         done
       fi
@@ -5497,7 +5897,7 @@ cmd_why_once() {
   fi
   jq -r -L "$lib" --arg root "$root" --arg seat "$seat" --arg path "$path" --arg stateroot "$state_dir" --arg runtime "$runtime" \
     --arg keyview "$key_view" --argjson tmuxdirs "$(json_list "$(physical_spelling "${TMUX_TMPDIR:-/tmp}/tmux-$EUID")" "$(physical_spelling "/tmp/tmux-$EUID")")" --argjson chainmasks "$(json_list $(chain_masks))" --arg workplace "$workplace" --argjson supplied "$supplied" --arg valuesnote "$values_note" --arg values "$file" --arg clone "$clone" \
-    --slurpfile b "$binding" --slurpfile folded "$view" -f /dev/stdin "$plan" <<'JQ'
+    --slurpfile b "$binding" --slurpfile folded "$view" -f /dev/stdin "$plan" << 'JQ'
     include "table";
     . as $raw
     | joined($b[0]; $root) as $plan
@@ -5632,9 +6032,9 @@ JQ
 }
 
 cmd_doctor_once() {
-  (( $# == 0 )) || die "doctor takes no arguments" 2
+  (($# == 0)) || die "doctor takes no arguments" 2
   local bad=0 program found
-  if (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 2) )); then
+  if ((BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 2))); then
     say "ok      bash $BASH_VERSION"
   else
     say "old     bash $BASH_VERSION; 5.2 or later is needed"
@@ -5643,9 +6043,15 @@ cmd_doctor_once() {
   local spec version
   for spec in "jq --version $JQ_FLOOR" "tmux -V $TMUX_FLOOR"; do
     set -- $spec
-    if ! command -v "$1" > /dev/null; then say "missing $1"; bad=1; continue; fi
+    if ! command -v "$1" > /dev/null; then
+      say "missing $1"
+      bad=1; continue
+    fi
     if version=$(version_of "$1" "$2"); then
-      if at_least "$version" "$3"; then say "ok      $1 $version"; else say "old     $1 $version; $3 or later is needed"; bad=1; fi
+      if at_least "$version" "$3"; then say "ok      $1 $version"; else
+        say "old     $1 $version; $3 or later is needed"
+        bad=1
+      fi
     else
       say "unknown $1: its version cannot be read"
       bad=1
@@ -5695,7 +6101,8 @@ cmd_doctor_once() {
   fi
   if found=$(command -v gpg); then
     if version=$(version_of "$found" --version); then
-      if at_least "$version" "$GPG_FLOOR"; then say "ok      gpg $version $found"
+      if at_least "$version" "$GPG_FLOOR"; then
+        say "ok      gpg $version $found"
       else say "old     gpg $version; a plan in which a seat holds a key needs $GPG_FLOOR or later"; fi
     else
       say "unknown gpg: its version cannot be read"
@@ -5704,12 +6111,14 @@ cmd_doctor_once() {
     say "absent  gpg: needed only by a plan in which a seat holds a key"
   fi
   for program in gpg-agent gpgconf gpg-connect-agent setsid base64; do
-    if found=$(command -v "$program"); then say "ok      $program $found"
+    if found=$(command -v "$program"); then
+      say "ok      $program $found"
     else say "absent  $program: needed only by a plan in which a seat holds a key"; fi
   done
   if found=$(command -v git); then
     if version=$(version_of "$found" --version); then
-      if at_least "$version" "$GIT_FLOOR"; then say "ok      git $version $found"
+      if at_least "$version" "$GIT_FLOOR"; then
+        say "ok      git $version $found"
       else say "old     git $version; a plan that holds mail needs $GIT_FLOOR or later"; fi
     else
       say "unknown git: its version cannot be read"
@@ -5718,11 +6127,13 @@ cmd_doctor_once() {
     say "absent  git: needed only by a plan that holds mail"
   fi
   for program in flock dd mv tail date; do
-    if found=$(command -v "$program"); then say "ok      $program $found"
+    if found=$(command -v "$program"); then
+      say "ok      $program $found"
     else say "absent  $program: needed only by a plan that holds mail"; fi
   done
   for program in "${JOURNAL_PROGRAMS[@]}"; do
-    if found=$(command -v "$program"); then say "ok      $program $found"
+    if found=$(command -v "$program"); then
+      say "ok      $program $found"
     else say "absent  $program: needed only by a plan whose chain goes to the journal"; fi
   done
   if systemctl --user show-environment > /dev/null 2>&1; then
@@ -5732,14 +6143,14 @@ cmd_doctor_once() {
   fi
   local state_dir
   if state_dir=$(state_root); then
-    say "ok      the workplaces' state directory $state_dir: a workplace whose seats hold keys may have a name of at most $(( 84 - ${#state_dir} - 1 )) bytes"
+    say "ok      the workplaces' state directory $state_dir: a workplace whose seats hold keys may have a name of at most $((84 - ${#state_dir} - 1)) bytes"
   else
     say "absent  a state directory: neither XDG_STATE_HOME nor HOME is an absolute path, and a plan with a key needs one"
   fi
   if [[ -d /run/user/$EUID ]]; then
     say "ok      the runtime directory /run/user/$EUID, where the agents' sockets stand"
   else
-    say "note    no runtime directory /run/user/$EUID: the agents' sockets stand in the key homes, and a workplace's name may be at most $(( 78 - ${#state_dir} - 1 )) bytes"
+    say "note    no runtime directory /run/user/$EUID: the agents' sockets stand in the key homes, and a workplace's name may be at most $((78 - ${#state_dir} - 1)) bytes"
   fi
   if found=$(command -v env) && [[ $("$found" -i -S 'X=${PATH}' "$found" 2> /dev/null) == "X=$PATH" ]]; then
     version=$(version_of env --version) || version=unknown
@@ -5779,7 +6190,7 @@ cmd_doctor_once() {
       say "absent  the run-time file $file: needed only by a seat that expects a value"
     else
       mapfile -t problems < <(values_problems "$file")
-      if (( ${#problems[@]} )); then
+      if ((${#problems[@]})); then
         say "refused ${problems[0]}"
         bad=1
       else
@@ -5791,7 +6202,7 @@ cmd_doctor_once() {
       say "ok      the seats' homes in $(jq -r '.state' "$file")/homes: $(jq -r '[.seats[] | select(.state == "kept")] | length' "$file") kept, $(jq -r '[.seats[] | select(.state == "scratch")] | length' "$file") scratch"
     done
   fi
-  if (( ${located-0} )) && [[ $b_layout == generations ]]; then
+  if ((${located-0})) && [[ $b_layout == generations ]]; then
     generation_phase_report '' doctor || bad=1
     generation_leftover_report '' doctor
   fi
@@ -5804,9 +6215,9 @@ cmd_down() {
   locate
   # With floors, down takes one floor down, F, and leaves the others up (5.160 point 8). A floor whose RUN/F stands
   # is taken down even where the build no longer names it, so that no run is stranded.
-  if [[ $b_layout == generations || ( $# == 1 && -n ${1-} && $1 != */* && -d $build_dir/RUN/$1 && ! -L $build_dir/RUN/$1 && ! -e $build_dir/RUN/state.json ) ]]; then
-    (( $# <= 1 )) || die "down takes one floor" 2
-    (( $# == 1 )) || die "with floors, down names its floor: workplace down F" 2
+  if [[ $b_layout == generations || ($# == 1 && -n ${1-} && $1 != */* && -d $build_dir/RUN/$1 && ! -L $build_dir/RUN/$1 && ! -e $build_dir/RUN/state.json) ]]; then
+    (($# <= 1)) || die "down takes one floor" 2
+    (($# == 1)) || die "with floors, down names its floor: workplace down F" 2
     [[ -n $1 && $1 != */* && $1 != . && $1 != .. ]] || die "the build has no floor $1" 2
     [[ -n ${b_floor[$1]+x} || -d $build_dir/RUN/$1 ]] || die "the build has no floor $1" 2
     floor_scope "$1"
@@ -5816,7 +6227,7 @@ cmd_down() {
       return 0
     fi
   else
-    (( $# == 0 )) || die "down takes no arguments" 2
+    (($# == 0)) || die "down takes no arguments" 2
   fi
   if [[ ! -d $run_dir ]]; then
     say "down: nothing is up under $clone"
@@ -5829,12 +6240,12 @@ cmd_down() {
     2) say "down: ${server_verdict#missing }; each undo still checks its own mark" ;;
   esac
   teardown down
-  if (( undo_failed )); then
+  if ((undo_failed)); then
     die "an undo failed; $run_dir is kept"
   fi
   read_server "$(jq -r '.slots[(["program", "setpriv"] | tojson)] // ""' "$run_dir/state.json")" \
     "$(jq -r '.slots[(["program", "tmux"] | tojson)] // ""' "$run_dir/state.json")" "$(jq -r '.slots[(["socket-path"] | tojson)] // ""' "$run_dir/state.json")"
-  if (( server_up && server_sessions > 0 )); then
+  if ((server_up && server_sessions > 0)); then
     if [[ $(jq -r '.slots[(["floor-default"] | tojson)] // ""' "$run_dir/state.json") == 1 ]]; then
       say "down: the server at $server_socket and its $server_sessions other sessions are left running; the frame's server settings remain"
       rm -rf -- "$run_dir"
@@ -5858,13 +6269,13 @@ store_status() {
   fields=$(jq -r '[.floor, .pid, .at, (.id // ""), (.command // "")] | map(tostring) | join("\u001f")' "$file" 2> /dev/null)
   local result=$?
   [[ -z ${fd-} ]] || exec {fd}<&-
-  if (( result )); then
+  if ((result)); then
     say "store   $file cannot be read; the next hold replaces it"
     return 0
   fi
   local floor pid at id command
   IFS=$'\x1f' read -r floor pid at id command <<< "$fields"
-  if (( ! held )); then
+  if ((! held)); then
     say "store   the holder file names floor $floor, process $pid, but nobody holds the lock; the next hold replaces it"
     return 0
   fi
@@ -5893,11 +6304,11 @@ seats_report() {
         client_out=$(jq -r '.path' "$b_mail")/$(jq -r .box <<< "$entry")/client-out
         inside+=("$client_out"/[!.]*)
       fi
-      waiting=$(( waiting + ${#inside[@]} ))
-      (( ${#inside[@]} )) && waits+=("mail    $(jq -r '"\(.name) (\(.seat | join("/")))"' <<< "$entry"): ${#inside[@]} waiting in out")
+      waiting=$((waiting + ${#inside[@]}))
+      ((${#inside[@]})) && waits+=("mail    $(jq -r '"\(.name) (\(.seat | join("/")))"' <<< "$entry"): ${#inside[@]} waiting in out")
     done < <(jq -c '.seats[]' "$b_mail")
     say "mail    the store $(jq -r '.store' "$b_mail"), shown at $(jq -r '.path' "$b_mail"); requests waiting in the seats' out: $waiting"
-    (( ${#waits[@]} )) && printf '%s\n' "${waits[@]}"
+    ((${#waits[@]})) && printf '%s\n' "${waits[@]}"
     jq -r '.seats[] | select(.officeMailContact) | "mail    \(.name) (\(.seat | join("/"))) is office \(.seat[0])’s external mail contact"' "$b_mail"
     [[ $b_layout == generations ]] && store_status "$(jq -r '.store' "$b_mail")"
     file=$(jq -r '.comms' "$b_mail")/wake.json
@@ -5905,9 +6316,10 @@ seats_report() {
       local pointed='[]' state_path
       local -a pointer_files=()
       state_path=$(jq -r '.state' "$b_mail")
-      if [[ $b_layout == generations ]]; then pointer_files=("$state_path"/floors/*/comms/.pointing/*)
+      if [[ $b_layout == generations ]]; then
+        pointer_files=("$state_path"/floors/*/comms/.pointing/*)
       else pointer_files=("$state_path"/comms/.pointing/*); fi
-      if (( ${#pointer_files[@]} )); then pointed=$(jq -s '[.[] | select(.outcome | IN("ok", "read"))]' "${pointer_files[@]}" 2> /dev/null) || pointed='[]'; fi
+      if ((${#pointer_files[@]})); then pointed=$(jq -s '[.[] | select(.outcome | IN("ok", "read"))]' "${pointer_files[@]}" 2> /dev/null) || pointed='[]'; fi
       jq -r --argjson pointed "$pointed" --slurpfile w "$file" '
         (reduce $pointed[] as $p ($w[0];
           if .seats[$p.box] == null then . else
@@ -5946,9 +6358,9 @@ seats_report() {
   [[ -f $b_view ]] || return "$bad"
   workplace=$(jq -r '[.programs[].plan[] | if type == "object" then .term else . end | select(.[0] == "workplace" or .[0] == "server") | .[1]][0] // "default"' "$b_plan")
   state_dir=$(workplace_state "$workplace") && file=$state_dir/values.json
-  if [[ -n $file && ( -e $file || -L $file ) ]]; then
+  if [[ -n $file && (-e $file || -L $file) ]]; then
     mapfile -t problems < <(values_problems "$file")
-    if (( ${#problems[@]} )); then
+    if ((${#problems[@]})); then
       for line in "${problems[@]}"; do say "refused $line"; done
       bad=1
       file=""
@@ -5964,7 +6376,7 @@ seats_report() {
     parts=()
     for name in $(jq -r '.[]' <<< "$names"); do
       line="$name missing"
-      for (( i = 0; i < ${#fields[@]}; i += 2 )); do
+      for ((i = 0; i < ${#fields[@]}; i += 2)); do
         [[ ${fields[i]} == "$name" && -n ${fields[i + 1]} ]] && line="$name by the ${fields[i + 1]}"
       done
       [[ $line == *" missing" ]] && bad=1
@@ -5989,21 +6401,24 @@ records_status() {
         entry=$(jq -sc '[.[] | select(.what | startswith("the carrier, pid "))][-1] // {}' "$run_dir/ledger")
         links_pid=$(jq -r '.what // "" | ltrimstr("the carrier, pid ")' <<< "$entry") links_ident=$(jq -r '.is // ""' <<< "$entry")
         if [[ $links_pid =~ ^[0-9]+$ ]]; then
-          links_current=$(stat -L -c %d:%i -- "/proc/$links_pid/cwd" 2>/dev/null) || links_current=""
+          links_current=$(stat -L -c %d:%i -- "/proc/$links_pid/cwd" 2> /dev/null) || links_current=""
           [[ -n $links_current && $links_current == "$links_ident" ]] && links_live=1
         fi
       fi
       line="records: links of the floor $run_floor were last refreshed at $links_at, for the build $links_top"
-      (( links_live )) && [[ $links_top == "$b_top_sha" ]] || line+="; seats added or removed since are not reflected"
+      ((links_live)) && [[ $links_top == "$b_top_sha" ]] || line+="; seats added or removed since are not reflected"
       say "$line"
     fi
   fi
   day=$(date -u +%F)
   state_file=$(jq -r '.dir' "$records")/chain.state
-  if (( up )); then
-    out=$(run_call line "$(jq -r '.slots[(["program", "setpriv"] | tojson)]' "$run_dir/state.json")" --no-new-privs \
-      "$(jq -r '.slots[(["program", "tmux"] | tojson)]' "$run_dir/state.json")" -S "$(jq -r '.slots[(["socket-path"] | tojson)]' "$run_dir/state.json")" -u \
-      list-panes -a -F '#{pane_id} #{pane_pipe}#{pane_dead}'; printf '%s' "$line")
+  if ((up)); then
+    out=$(
+      run_call line "$(jq -r '.slots[(["program", "setpriv"] | tojson)]' "$run_dir/state.json")" --no-new-privs \
+        "$(jq -r '.slots[(["program", "tmux"] | tojson)]' "$run_dir/state.json")" -S "$(jq -r '.slots[(["socket-path"] | tojson)]' "$run_dir/state.json")" -u \
+        list-panes -a -F '#{pane_id} #{pane_pipe}#{pane_dead}'
+      printf '%s' "$line"
+    )
     while IFS=' ' read -r pane line; do [[ -n $pane ]] && piped[$pane]=$line; done <<< "$out"
   fi
   while IFS= read -r entry; do
@@ -6015,7 +6430,7 @@ records_status() {
     else
       say "record  $name: $day.pane, $size of $(jq -r '.limit' "$records") bytes, and no chain"
     fi
-    if (( up )); then
+    if ((up)); then
       pane=$(jq -r --argjson k "$(jq -c '.seat' <<< "$entry")" '.slots[(["pane"] + $k | tojson)] // ""' "$run_dir/state.json")
       if [[ ${piped[$pane]-} == 10 ]]; then
         say "ok      the pipe of $name's pane"
@@ -6043,13 +6458,16 @@ cmd_status_once() {
   # With floors, status reports every floor, or the floor it names (5.160 point 8).
   local -a floors=()
   if [[ $b_layout == generations ]]; then
-    (( $# <= 1 )) || die "status takes at most one floor" 2
-    if (( $# == 1 )); then floor_word status 1 "$1"; floors=("$1"); else floors=("${b_floors[@]}"); fi
+    (($# <= 1)) || die "status takes at most one floor" 2
+    if (($# == 1)); then
+      floor_word status 1 "$1"
+      floors=("$1")
+    else floors=("${b_floors[@]}"); fi
   else
-    (( $# == 0 )) || die "status takes no arguments" 2
+    (($# == 0)) || die "status takes no arguments" 2
   fi
   local bad=0 sum floor verify_floor=""
-  (( $# == 1 && ${#floors[@]} == 1 )) && verify_floor=${floors[0]}
+  (($# == 1 && ${#floors[@]} == 1)) && verify_floor=${floors[0]}
   report_floors=("${floors[@]}")
   if [[ ! -d $build_dir ]]; then
     say "build: none"
@@ -6067,7 +6485,7 @@ cmd_status_once() {
     bad=1
   fi
   records_bad=0
-  if (( ${#floors[@]} == 0 )); then
+  if ((${#floors[@]} == 0)); then
     status_run || bad=1
   else
     for floor in "${floors[@]}"; do
@@ -6075,7 +6493,7 @@ cmd_status_once() {
       status_run || bad=1
     done
   fi
-  return "$(( bad || records_bad ))"
+  return "$((bad || records_bad))"
 }
 
 # The run's part of status, for the workplace without floors or for the floor in scope.
@@ -6095,12 +6513,12 @@ status_run() {
       local -a inside
       while IFS= read -r out; do
         inside=("$out"/[!.]*)
-        waiting=$(( waiting + ${#inside[@]} ))
+        waiting=$((waiting + ${#inside[@]}))
       done < <(jq -r --arg f "$run_floor" '.seats[] | select(.floor == $f) | .out' "$b_mail")
-      (( waiting == 0 )) || say "waiting the floor $run_floor is down: $waiting requests of its writers wait in out, and none is served until up $run_floor"
+      ((waiting == 0)) || say "waiting the floor $run_floor is down: $waiting requests of its writers wait in out, and none is served until up $run_floor"
     fi
     [[ -d $build_dir ]] && records_status 0
-    return "$(( bad || records_bad ))"
+    return "$((bad || records_bad))"
   fi
   need_tmux
   run=$(jq -r '.slots[(["run"] | tojson)] // "unknown"' "$run_dir/state.json" 2> /dev/null) || run=unknown
@@ -6109,8 +6527,12 @@ status_run() {
   run_server || bad=1
   say "$server_verdict"
   if [[ -n $run_floor ]] && floor_resume_context; then
-    if floor_readback 1; then say "set     the floor's frame settings agree"
-    else say "set     the floor's frame settings differ"; bad=1; fi
+    if floor_readback 1; then
+      say "set     the floor's frame settings agree"
+    else
+      say "set     the floor's frame settings differ"
+      bad=1
+    fi
   fi
   local -a records fields call
   local record what is out
@@ -6129,20 +6551,24 @@ status_run() {
     fi
   done
   records_status 1
-  return "$(( bad || records_bad ))"
+  return "$((bad || records_bad))"
 }
 
 restart_state_dir() {
   local name dir
   # With floors a floor's restarts stand in its own state, S/floors/F.
   if [[ -n $run_floor ]]; then
-    dir=$(workplace_state "$(jq -r '.name // "default"' <<< "$report")") && { printf '%s\n' "$dir/floors/$run_floor"; return 0; }
+    dir=$(workplace_state "$(jq -r '.name // "default"' <<< "$report")") && {
+      printf '%s\n' "$dir/floors/$run_floor"; return 0
+    }
     return 1
   fi
   for name in "$f_gen/keys.json" "$f_gen/homes.json" "$b_mail" "$f_gen/records.json"; do
     [[ -f $name && ! -L $name ]] || continue
     dir=$(jq -r '.state // empty' "$name" 2> /dev/null)
-    [[ -n $dir ]] && { printf '%s\n' "$dir"; return 0; }
+    [[ -n $dir ]] && {
+      printf '%s\n' "$dir"; return 0
+    }
   done
   workplace_state "$(jq -r '.name // "default"' <<< "$report")"
 }
@@ -6171,14 +6597,14 @@ cmd_restart_locked() {
   state=$(< "$run_dir/state.json")
   local verdict=0
   run_server || verdict=$?
-  (( verdict == 0 )) || die "restart refuses: ${server_verdict#* }" 2
+  ((verdict == 0)) || die "restart refuses: ${server_verdict#* }" 2
   local setpriv tmux socket run file name pane out record dir user terminal state_dir at i
   local -a names=() panes=() pipes=() fields call records
   setpriv=$(jq -r '.slots[(["program", "setpriv"] | tojson)]' <<< "$state")
   tmux=$(jq -r '.slots[(["program", "tmux"] | tojson)]' <<< "$state")
   socket=$(jq -r '.slots[(["socket-path"] | tojson)]' <<< "$state")
   run=$(jq -r '.slots[(["run"] | tojson)]' <<< "$state")
-  if (( $# )); then
+  if (($#)); then
     names=("$@")
   else
     for file in "$run_dir"/seats/*.json; do
@@ -6186,7 +6612,7 @@ cmd_restart_locked() {
       pane=$(jq -r --argjson k "$(jq -c '.key' "$file")" '.slots[(["pane"] + $k | tojson)] // ""' <<< "$state")
       run_call out "$setpriv" --no-new-privs "$tmux" -S "$socket" -u display-message -p -t "$pane" '#{pane_dead}' && [[ $out == 1 ]] && names+=("$(jq -r '.name' "$file")")
     done
-    if (( ! ${#names[@]} )); then
+    if ((! ${#names[@]})); then
       say "restart: no seat's program has ended, and nothing is started"
       return 0
     fi
@@ -6198,7 +6624,7 @@ cmd_restart_locked() {
       || die "restart refuses: the pane of $name is gone, and only down and up make it again" 2
     [[ ${out#* } == "$run" ]] || die "restart refuses: the pane of $name does not carry this run's mark" 2
     [[ ${out%% *} == 1 ]] || die "restart refuses: the program in the pane of $name runs, and restart starts only a seat whose program has ended"
-    ( exec_data run --print -- "$name" ) > /dev/null 2> "$run_dir/restart.err" \
+    (exec_data run --print -- "$name") > /dev/null 2> "$run_dir/restart.err" \
       || die "restart refuses: $name would not start: $(tail -n 1 "$run_dir/restart.err")"
     panes+=("$pane")
   done
@@ -6236,7 +6662,7 @@ cmd_restart_locked() {
     record=$(jq -c --arg p "$pane" 'select(index(["respawn-pane", "-k", "-t", $p]) != null and index("exec") != null)' "$run_dir/calls.jsonl" | head -n 1)
     call=()
     [[ -n $record ]] && mapfile -d '' -t call < <(jq --raw-output0 '.[]' <<< "$record")
-    (( ${#call[@]} )) || die "restart: the run's calls hold no start for the pane of $name" 2
+    ((${#call[@]})) || die "restart: the run's calls hold no start for the pane of $name" 2
     log_call "${call[@]}"
     run_call out "${call[@]}" || die "restart: the start of $name failed: $(jq_message "$run_dir/call.err")" 2
     at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -6258,7 +6684,9 @@ unbuild_state() {
   for name in "$f_gen/keys.json" "$f_gen/homes.json" "$b_mail" "$f_gen/records.json"; do
     [[ -f $name && ! -L $name ]] || continue
     state=$(jq -r '.state // empty' "$name" 2> /dev/null) || state=""
-    [[ -n $state ]] && { printf '%s\n' "$state"; return 0; }
+    [[ -n $state ]] && {
+      printf '%s\n' "$state"; return 0
+    }
   done
   derived=$(derive_name sha256-path-prefix12-v1) || return 1
   default=$(jq -r '.name.default // ""' "$tool/host/binding.json") || return 1
@@ -6269,7 +6697,7 @@ unbuild_state() {
     name=$(jq -r --arg t "$term" --argjson a "$arg" '
       [.programs[]?.plan[]? | (if type == "object" then .term else . end)
        | select(type == "array" and (.[0] == $t or .[0] == "workplace")) | .[$a] | strings] | first // empty' "$plan" 2> /dev/null) || name=""
-    if [[ -n $name && ( $name == "$default" || $name == "$derived" ) ]]; then
+    if [[ -n $name && ($name == "$default" || $name == "$derived") ]]; then
       workplace_state "$name"
       return
     fi
@@ -6278,12 +6706,12 @@ unbuild_state() {
 }
 
 cmd_unbuild() {
-  (( $# == 0 )) || die "unbuild takes no arguments" 2
+  (($# == 0)) || die "unbuild takes no arguments" 2
   need_jq
   locate
   local -a files homes
   local name state_dir="" sum=none home n total=0
-  [[ ! -e $build_dir || ( -d $build_dir && ! -L $build_dir ) ]] || die "unbuild refuses: $build_dir is not a directory" 2
+  [[ ! -e $build_dir || (-d $build_dir && ! -L $build_dir) ]] || die "unbuild refuses: $build_dir is not a directory" 2
   state_dir=$(unbuild_state) || state_dir=""
   # First the locks, each without a wait (the addendum's R6 and R34): the build's, wherever it stands and whatever the
   # build's layout, since a build of floors writes its top last; and each floor's, made where it is missing, so that
@@ -6300,7 +6728,7 @@ cmd_unbuild() {
     for floor_dir in "$state_dir"/floors/*; do
       [[ -d $floor_dir && ! -L $floor_dir ]] || continue
       lock=$floor_dir/up.lock
-      [[ -e $lock || -L $lock ]] || ( umask 077 && : >> "$lock" ) || die "cannot make $lock" 2
+      [[ -e $lock || -L $lock ]] || (umask 077 && : >> "$lock") || die "cannot make $lock" 2
       [[ -f $lock && ! -L $lock ]] || die "unbuild refuses: $lock is not a file" 2
       command -v flock > /dev/null || die "unbuild needs flock to take $lock, and flock is not on PATH" 2
       exec {lock_fd}< "$lock" || die "cannot open $lock" 2
@@ -6313,7 +6741,7 @@ cmd_unbuild() {
     if [[ $b_layout == generations && -d $run_dir && ! -L $run_dir ]]; then
       # With floors RUN holds a directory for each floor that is up; an empty RUN goes (5.160 point 8).
       local -a up_floors=("$run_dir"/*)
-      (( ${#up_floors[@]} == 0 )) || die "unbuild refuses: the floor ${up_floors[0]##*/} is up, since ${up_floors[0]} stands; run workplace down ${up_floors[0]##*/} first"
+      ((${#up_floors[@]} == 0)) || die "unbuild refuses: the floor ${up_floors[0]##*/} is up, since ${up_floors[0]} stands; run workplace down ${up_floors[0]##*/} first"
       rmdir -- "$run_dir" 2> /dev/null || die "cannot remove the empty $run_dir" 2
     fi
     [[ ! -e $run_dir && ! -L $run_dir ]] || die "unbuild refuses: the workplace is up, since $run_dir stands; run workplace down first"
@@ -6332,7 +6760,7 @@ cmd_unbuild() {
   fi
   local each
   for each in "$state_dir" "$state_dir"/floors/*; do
-    [[ $each == "$state_dir" || ( -d $each && ! -L $each ) ]] || continue
+    [[ $each == "$state_dir" || (-d $each && ! -L $each) ]] || continue
     total=0
     if [[ -d $each/keys && ! -L $each/keys ]]; then
       homes=()
@@ -6340,7 +6768,7 @@ cmd_unbuild() {
         [[ -d $home && ! -L $home ]] || continue
         n=$(find "$home" ! -type d -printf . | wc -c)
         homes+=("  ${home##*/}: $n files")
-        total=$(( total + n ))
+        total=$((total + n))
       done
       remove_key_homes "$each"
       [[ ! -e $each/keys && ! -L $each/keys ]] || die "cannot remove the key homes in $each/keys" 2
@@ -6367,7 +6795,12 @@ usage() {
   say "reads WORKPLACE_ROOT and WORKPLACE_CONFIG"
 }
 
-(( $# )) || { usage >&2; exit 2; }
+# The fixture drivers load these functions in their own shell.
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+
+(($#)) || {
+  usage >&2; exit 2
+}
 command=$1
 shift
 # generation-run is the process in which up and restart do their work under the generations lock (C117).
@@ -6387,7 +6820,7 @@ case $command in
   plan) cmd_plan "$@" ;;
   build)
     if [[ ${1-} == --check-sites ]]; then
-      (( $# == 2 )) || die "usage: workplace build --check-sites INVENTORY" 2
+      (($# == 2)) || die "usage: workplace build --check-sites INVENTORY" 2
       [[ -f $tool/libexec/site-preflight.py ]] || die "run the HQ site preflight from the frame checkout" 2
       command -v python3 > /dev/null || die "site preflight needs Python 3.9 or later on HQ" 2
       exec python3 "$tool/libexec/site-preflight.py" "$2"

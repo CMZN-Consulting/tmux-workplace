@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 set -u -o pipefail
 fixture_frame=$(cd -P -- "${1:-${BASH_SOURCE[0]%/*}/..}" && pwd)
-tool=$fixture_frame
 scratch=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$scratch"' EXIT
 export HOME=$scratch/home TMPDIR=$scratch
 mkdir -p "$HOME"
-source <(sed -e '/^source_dir=/,/^source .*floor-runtime.bash/c\source "$fixture_frame/libexec/floor-runtime.bash"' -e '/^(( \$# )) || { usage/,$d' "$fixture_frame/bin/workplace")
+source "$fixture_frame/bin/workplace"
 check() { if "$@"; then printf 'ok %s\n' "$label"; else
   printf 'failed %s\n' "$label" >&2; exit 1
 fi; }

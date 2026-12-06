@@ -53,8 +53,8 @@ while (($#)); do
       shift 2
       ;;
     --no-reply)
-      [[ -z ${given[--no-reply]+x} ]] || die "$1 is given twice"
-      given[--no-reply]=none
+      [[ -z ${given["--no-reply"]+x} ]] || die "$1 is given twice"
+      given["--no-reply"]=none
       shift
       ;;
     -h | --help)
@@ -72,7 +72,7 @@ done
 [[ -n ${given[--wait]+x} ]] && wait=${given[--wait]}
 [[ -n ${given[--to]-} ]] || die "--to names no reader"
 [[ -n ${given[--subject]-} ]] || die "--subject is empty"
-[[ -z ${given[--reply]+x} || -z ${given[--no-reply]+x} ]] || die "--reply and --no-reply are given together"
+[[ -z ${given[--reply]+x} || -z ${given["--no-reply"]+x} ]] || die "--reply and --no-reply are given together"
 [[ $wait =~ ^(0|[1-9][0-9]{0,3})$ ]] || die "--wait takes a whole number of seconds from 0 to 9999"
 [[ -n $name ]] || name=mail-$(date -u +%Y%m%dT%H%M%S%NZ)-$$
 [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]] || die "the name $name is not letters, digits, dot, dash and underscore, at most 100, beginning with a letter or a digit"
@@ -93,7 +93,7 @@ lines=("to: ${given[--to]}" "subject: ${given[--subject]}")
 [[ -n ${given[--cc]-} ]] && lines+=("cc: ${given[--cc]}")
 [[ -n ${given[--re]-} ]] && lines+=("re: ${given[--re]}")
 [[ -n ${given[--reply]+x} ]] && lines+=("reply: ${given[--reply]}")
-[[ -n ${given[--no-reply]+x} ]] && lines+=("reply: none")
+[[ -n ${given["--no-reply"]+x} ]] && lines+=("reply: none")
 for path in "${attach[@]}"; do
   [[ $path != *[[:cntrl:]]* ]] || die "an attached path holds a control character"
   real=$(realpath -e -- "$path" && printf x) || die "cannot find $path"

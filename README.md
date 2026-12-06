@@ -309,6 +309,7 @@ The optional `bin/workplace-mail` sends one mail from a seat's mailbox, run by t
 
 - bash 5.2, jq 1.7 and tmux 3.5a or later;
 - `setpriv`, `env`, `mkdir`, `cp`, `rm`, `sha256sum` and `stat`;
+- GNU `env` with `--default-signal` (coreutils 8.31 or later) when the process starting a changing command already ignores `SIGPIPE`. The frame restores normal pipe handling for child processes before it starts them;
 - bubblewrap, only when a seat has a view, on a Linux host with unprivileged user namespaces;
 - the reader, `typify` on the path, for `plan` alone. Bun is needed only for the optional MCP server, and no Racket installation is needed;
 - GnuPG 2.4.4 or later (`gpg`, `gpg-agent`, `gpgconf`, `gpg-connect-agent`), with `setsid` and `base64`, only when a seat holds a key. Each such seat gets a key made at every build. In its view it signs and authenticates through its agent's restricted socket, and never sees its private key;

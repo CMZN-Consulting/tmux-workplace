@@ -3754,11 +3754,9 @@ t_floor_call_deadlines() {
   local socket=$run/deck/$label pid kind
   pid=$(on deck T display-message -p '#{pid}')
   {
-    printf '%s\n' 'set -o nounset -o pipefail' 'run_floor=deck' 'run_dir=$1' \
+    printf '%s\n' 'source "$4"' 'run_floor=deck' 'run_dir=$1' \
       'carrier_setpriv=$(command -v setpriv)' 'carrier_tmux_program=$(command -v tmux)' 'carrier_socket=$2' \
       'floor_socket=$2' 'floor_unenforced=0'
-    sed -n '/^floor_capture() {/,/^}/p;/^floor_client() {/,/^}/p' "$tool/libexec/floor-runtime.bash"
-    sed -n '/^caller_locale() {/,/^} 2> \/dev\/null/p;/^run_call() {/,/^}/p;/^read_server() {/,/^}/p;/^carrier_tmux() {/,/^}/p' "$loop"
     printf '%s\n' 'if [[ $3 == carrier ]]; then' \
       '  value=$(carrier_tmux display-message -p "#{pid}") && exit 1' \
       '  result=$?; [[ $result == 124 || $result == 137 ]]' \
@@ -3772,7 +3770,7 @@ t_floor_call_deadlines() {
   kill -STOP "$pid"
   for kind in carrier read-server client; do
     check "[C105] deadlines: $kind returns before the outer guard with a stopped real server" \
-      exit_is 0 timeout --foreground --kill-after=1 14 "$BASH" "$scratch/deadline-driver" "$scratch" "$socket" "$kind"
+      exit_is 0 timeout --foreground --kill-after=1 14 "$BASH" "$scratch/deadline-driver" "$scratch" "$socket" "$kind" "$loop"
   done
   kill -CONT "$pid"
   trap - HUP INT TERM
@@ -5811,7 +5809,15 @@ t_source_and_contract() {
   check "[C8] the loop holds no sh -c or bash -c" \
     bash -c '! grep -nE "(^|[^[:alnum:]])(ba)?sh -c" "$1"/bin/workplace "$1"/libexec/* "$1"/host/binding.json' _ "$tool"
   check "[C17] nothing sends keys or pastes into a pane but the carrier's typing, which its write and its pointer use: no send, send-prefix or paste-buffer anywhere, and send-keys only in the two words the carrier types with, called from those two places alone" \
-    bash -c '! grep -rnE "(^|[^[:alnum:]-])(send|send-prefix|paste-buffer|pasteb)([^[:alnum:]-]|$)" "$1"/bin "$1"/libexec "$1"/host && [[ $(grep -rnw "send-keys" "$1"/bin "$1"/libexec "$1"/host | grep -c .) == 2 ]] && [[ $(sed -n "/^carrier_type() {/,/^}/p" "$1"/bin/workplace | grep -cw send-keys) == 2 ]] && [[ $(grep -w carrier_type "$1"/bin/workplace | grep -vc "^carrier_type() {$") == 2 ]] && [[ $(sed -n "/^carrier_serve() {/,/^}/p;/^carrier_wake() {/,/^}/p" "$1"/bin/workplace | grep -cw carrier_type) == 2 ]]' _ "$tool"
+    bash -c '
+      source "$1/bin/workplace"
+      ! grep -rnE "(^|[^[:alnum:]-])(send|send-prefix|paste-buffer|pasteb)([^[:alnum:]-]|$)" "$1"/bin "$1"/libexec "$1"/host || exit 1
+      [[ $(grep -rhoFw send-keys "$1"/bin "$1"/libexec "$1"/host | wc -l) == 2
+        && $(declare -f carrier_type | grep -owF send-keys | wc -l) == 2
+        && $(grep -owF carrier_type "$1/bin/workplace" | wc -l) == 3
+        && $(declare -f carrier_serve | grep -owF carrier_type | wc -l) == 1
+        && $(declare -f carrier_wake | grep -owF carrier_type | wc -l) == 1 ]]
+    ' _ "$tool"
   check "[C9] every -t of the binding names a captured slot, never a name or an index" \
     test "$(jq '[.primitives[] | (.call, .then, .claim.call, .undo.when, .undo.call, .check.call) | select(. != null) | . as $c
       | range(0; length) | select($c[.] == "-t") | $c[. + 1] | (type == "object" and has("slot"))] | all' "$tool/host/binding.json")" = true
@@ -7937,8 +7943,7 @@ t_alias_access_review() {
   local runner=$scratch/alias-review-guard id data base path target expected
   local -a entries
   printf '%s\n' '#!/usr/bin/env bash' 'set -u -o pipefail' 'export LC_ALL=C' \
-    'warn() { printf "workplace: %s\n" "$*" >&2; }' 'root=$1' 'mask_file=$6' > "$runner"
-  sed -n '/^physical_of() {/,/^held_by_nobody() {/p' "$loop" | sed '$d' >> "$runner"
+    'source "$7"' 'root=$1' 'mask_file=$6' > "$runner"
   printf '%s\n' 'frame_masks() { cat -- "$mask_file"; }' \
     'refuse_alias_access "$2" "$3" "$4" "$5"' 'rc=$?' \
     'printf "%s\n" "${alias_access_report-}"' 'exit "$rc"' >> "$runner"
@@ -7968,7 +7973,7 @@ t_alias_access_review() {
     local status=1
     [[ $expected == refuse ]] || status=0
     check "[C31] $id: $expected by the actual metadata and admission functions" exit_is "$status" \
-      bash "$runner" "$base" "$base/view.json" "$base/plan.json" "$tool/host/binding.json" "$tool/libexec" "$base/masks"
+      bash "$runner" "$base" "$base/view.json" "$base/plan.json" "$tool/host/binding.json" "$tool/libexec" "$base/masks" "$loop"
     check "[C31] $id: no parser or extraction failure" \
       bash -c '! grep -Eq "jq: error|syntax error|command not found|cannot decide alias access|cannot read alias-access|cannot inspect alias-access" "$1"' _ "$scratch/out"
   done < <(jq -r '.[].id' "$fixtures/alias-review-cases.json")

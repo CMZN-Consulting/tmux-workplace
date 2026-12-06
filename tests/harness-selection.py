@@ -1,13 +1,13 @@
-"""Plan named harnesses through the deployment language and the released reader."""
+"""Plan and launch named harnesses through the deployment language and released reader."""
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
-
+from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 LAYERS = ("Structure", "Agents", "Host")
@@ -27,6 +27,18 @@ class HarnessSelection(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
+        home = self.root / "home"
+        home.mkdir()
+        sockets = self.root / "tmux"
+        sockets.mkdir(mode=0o700)
+        self.env = dict(
+            os.environ,
+            HOME=str(home),
+            XDG_STATE_HOME=str(self.root / "state"),
+            TMUX_TMPDIR=str(sockets),
+            WORKPLACE_CONFIG=str(self.root / "site"),
+            WORKPLACE_ROOT=str(self.root),
+        )
         self.config = self.root / "site"
         self.programs = self.config / "programs"
         self.programs.mkdir(parents=True)
@@ -55,18 +67,18 @@ class HarnessSelection(unittest.TestCase):
     def start(self, name):
         return self.programs / f"OFFICE[local]/ROOM[lab]/SEAT[{name}]/run/START.typify"
 
-    def plan(self, refused=None):
-        result = subprocess.run(
-            [REPO / "bin/workplace", "plan", "--no-inventory"],
-            env=dict(
-                os.environ,
-                WORKPLACE_CONFIG=str(self.config),
-                WORKPLACE_ROOT=str(self.root),
-            ),
+    def workplace(self, *args, check=True):
+        return subprocess.run(
+            [REPO / "bin/workplace", *args],
+            env=self.env,
             capture_output=True,
             text=True,
             timeout=120,
+            check=check,
         )
+
+    def plan(self, refused=None):
+        result = self.workplace("plan", "--no-inventory", check=False)
         if refused:
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn(refused, result.stderr)
@@ -90,6 +102,75 @@ class HarnessSelection(unittest.TestCase):
             self.plan(),
             {"alpha": BASE, "bravo": CODING, "charlie": BASE, "shell": ["/bin/sh"]},
         )
+
+    def test_panes_run_their_selected_commands(self):
+        local = ["/usr/bin/sleep", "180"]
+        coding = ["/usr/bin/sleep", "181"]
+        self.catalog.write_text(
+            f"local-base : {json.dumps(local)}\ncoding : {json.dumps(coding)}\n"
+        )
+        expected = {
+            "alpha": local,
+            "bravo": coding,
+            "charlie": local,
+            "shell": ["/bin/sh"],
+        }
+        self.assertEqual(self.plan(), expected)
+        self.workplace("build")
+        run = self.config / "BUILD/RUN"
+
+        def stop():
+            try:
+                self.workplace("down")
+            finally:
+                # A failed startup or teardown can leave the fixture's private server.
+                for path in run.glob("*"):
+                    if path.is_socket():
+                        subprocess.run(
+                            ["tmux", "-S", path, "kill-server"],
+                            env=self.env,
+                            check=False,
+                            capture_output=True,
+                            timeout=10,
+                        )
+
+        self.addCleanup(stop)
+        self.workplace("up")
+        state = json.loads((run / "state.json").read_text())
+        socket = Path(state["slots"]['["socket-path"]'])
+        self.assertEqual(socket.parent, run)
+        panes = subprocess.run(
+            [
+                "tmux",
+                "-S",
+                socket,
+                "list-panes",
+                "-a",
+                "-F",
+                "#{pane_title} #{pane_pid}",
+            ],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        ).stdout
+        processes = {
+            title: Path("/proc", pid, "cmdline")
+            for title, pid in (line.split() for line in panes.splitlines())
+        }
+        self.assertCountEqual(processes, expected)
+        # The launcher execs in place. Wait for each pane PID to reach its final argv.
+        deadline = time.monotonic() + 20
+        while True:
+            observed = {
+                title: [os.fsdecode(arg) for arg in file.read_bytes().split(b"\0")[:-1]]
+                for title, file in processes.items()
+            }
+            if observed == expected or time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
+        self.assertEqual(observed, expected)
 
     def test_site_can_add_its_own_name(self):
         # Extend only the fixture site's declarations and program.
@@ -117,7 +198,7 @@ class HarnessSelection(unittest.TestCase):
         self.catalog.unlink()
         for name in SEATS:
             self.start(name).write_text('command : ["/bin/sh"]\n')
-        self.assertEqual(self.plan(), dict.fromkeys(SEATS, ["/bin/sh"]))
+        self.assertEqual(self.plan(), {name: ["/bin/sh"] for name in SEATS})
 
     def test_none_cannot_select_a_harness(self):
         self.start("shell").write_text("harness : local-base\n")

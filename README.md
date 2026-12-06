@@ -1,5 +1,7 @@
 # Tmux Workplace
 
+[Operator handbook](docs/handbook/Home.md) · [Office imports](docs/offices.md) · [Mail and rebuilds](docs/comms.md)
+
 Picture five programs on one computer, each running in a terminal window of its own. They might be AI coding assistants, or scripts, or programs that people type commands into. Three of them have the made-up names Harbor Pilot, Harbor Watch and Harbor Keeper. Here is how their day goes.
 
 - **Who may change what.** The first program, Harbor Pilot, may change the files in a folder called `public`. The second, Harbor Watch, may open and read the same files, but when it tries to change one, the computer refuses with the message "Read-only file system".

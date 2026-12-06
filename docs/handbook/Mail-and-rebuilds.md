@@ -1,0 +1,10 @@
+The mail carrier ships inside the frame. On a mail-enabled workplace, the normal build and floor lifecycle prepare the mail store and manage delivery. The site declares mail reach and the mailbox path visible to seats. The shared store holds the durable copies. [Carrier and mail declarations](https://github.com/CMZN-Consulting/tmux-workplace/blob/main/docs/comms.md)
+
+| Event                             | What the operator can conclude                                          |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| The carrier returns a delivery ID | The carrier accepted and delivered the letter to the addressed mailbox. |
+| A pointer appears                 | A notice reached the observed interface.                                |
+| A valid read confirmation appears | The recipient side confirmed the bytes of that letter.                  |
+| The agent replies                 | The agent authored a response. Its contents determine what it accepted. |
+
+Keep the site configuration, its comms directory and its workplace state when disposing of a build. On new mail-enabled sites the history defaults to `comms/` beside `BUILD/`. An existing site's original history remains at its established location. Runtime state also holds pending actions, journals, identity and kept homes. A backup of the message archive alone does not capture an interrupted delivery. For a recovery backup, stop all floors. Save the Git archive and its matching workplace state at their original paths, and include the exposed mailbox directory for physical client endpoints. Back up any site-owned notes and room chats separately. Before a new archive is initialized, `WORKPLACE_COMMS_DIR=archives/mail` in the site configuration’s `.env` selects a directory inside the protected configuration tree. Create the parent first. The special value `@state` selects the private workplace state directory. [Mail behavior and storage](https://github.com/CMZN-Consulting/tmux-workplace/blob/main/docs/comms.md) · [Private homes](https://github.com/CMZN-Consulting/tmux-workplace/blob/main/docs/homes-runtime.md)

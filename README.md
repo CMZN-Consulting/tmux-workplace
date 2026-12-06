@@ -214,8 +214,9 @@ It prints a line for each fact about that seat (its key, its home folder, the va
 Now the letter. Harbor Pilot's program has written it into its `out`. The carrier has taken it, and Harbor Keeper's `in` holds it, under a name made of the time and a number:
 
 ```sh
-ls "$state/mail/Harbor Keeper/in"
-cat "$state/mail/Harbor Keeper/in/"*.md
+archive=$(jq -r .store "$WORKPLACE_CONFIG/BUILD/mail.json")
+ls "$archive/Harbor Keeper/in"
+cat "$archive/Harbor Keeper/in/"*.md
 ```
 
 You see one file name, such as `20261126T010106Z-000001.md`, and then its text:
@@ -249,10 +250,10 @@ bin/workplace unbuild
 It names the twenty files of `BUILD` that it removes, then the key homes that it removes (`unbuild: removed the key homes in …, 4 homes, …`), and last says which part of the state directory it keeps:
 
 ```text
-unbuild: the state directory …/state/workplace/config-3461cbd94fbf is kept, with everything in it but the key homes: carrier.lock, comms, homes, homes.json, mail, records, values.json
+unbuild: the state directory …/state/workplace/config-3461cbd94fbf is kept, with everything in it but the key homes: carrier.lock, comms, homes, homes.json, mail-archive, records, values.json
 ```
 
-What stays on the disk, then: the description and its `PLAN` in `config`, the letters in the state directory's `mail`, the kept record of the two terminals in its `records`, the values you wrote, the folders and stand-ins that you made, and `public/note-from-pilot`, the one file that a seat was allowed to make. What is gone: the terminals, the helpers, `BUILD` and the keys that were made for the seats. The example lives in one directory, so this removes all of it:
+What stays on the disk, then: the description and its `PLAN` in `config`, the delivered letters and their Git history in `config/comms`, the kept record of the two terminals in its `records`, the values you wrote, the folders and stand-ins that you made, and `public/note-from-pilot`, the one file that a seat was allowed to make. What is gone: the terminals, the helpers, `BUILD` and the keys that were made for the seats. The example lives in one directory, so this removes all of it:
 
 ```sh
 rm -rf "$example_root"
@@ -315,7 +316,7 @@ The optional `bin/workplace-mail` sends one mail from a seat's mailbox, run by t
 - GnuPG 2.4.4 or later (`gpg`, `gpg-agent`, `gpgconf`, `gpg-connect-agent`), with `setsid` and `base64`, only when a seat holds a key. Each such seat gets a key made at every build. In its view it signs and authenticates through its agent's restricted socket, and never sees its private key;
 - OpenSSH's `ssh-keygen` and `ssh-add`, only when the plan grants an ssh key. `build` checks the key's file and loads it into the agent of each seat it is granted to, and the seat is shown the key's public file alone;
 - GNU `env` with `-S`, coreutils 8.30 or later, only when a seat expects a value given at run time. The values stand in the workplace's `values.json` in its state directory, which the person who runs the workplace writes with mode 0600, and no value is ever printed or put on a command line;
-- git 2.32 or later, with `flock`, `dd`, `mv`, `tail` and `date`, only when the plan holds mail. Each seat is then shown its own mailbox at the plan's mail path, with 🏢's page for a seat in it, and the carrier, which `up` starts, takes what a seat leaves in its `out`: a mail it delivers into the store, a grab or a write it does on another seat's pane where the plan allows it. Where a kind's `wake` term says how its pane looks when it waits for a line, the carrier types into a reader's waiting pane one line that points out its new mail and names its mailbox's `in` and the page;
+- git 2.32 or later, with `flock`, `dd`, `mv`, `tail`, `date`, `ln` and `readlink`, only when the plan holds mail. Each seat is then shown its own mailbox at the plan's mail path, with 🏢's page for a seat in it, and the carrier, which `up` starts, takes what a seat leaves in its `out`: a mail it delivers into the store, a grab or a write it does on another seat's pane where the plan allows it. Where a kind's `wake` term says how its pane looks when it waits for a line, the carrier types into a reader's waiting pane one line that points out its new mail and names its mailbox's `in` and the page;
 - `dd`, `date`, `tail` and `head`, only when the plan keeps a pane's record, and `systemd-run`, `systemctl` and `journalctl` with a user manager that answers, only when its chain goes to the journal. A kept pane is piped from before its program starts into a keeper of 🏢's, one file a day for each seat in the workplace's state directory, and the carrier sends the chain every ten seconds.
 
 `doctor` checks each of these. The workflow in `.github/workflows/tmux.yml` is configured to test the minimum tmux 3.5a and the pinned 3.6b, 3.7c and 3.8 releases, with hash-checked upstream archives. Each version runs independently and the `tests` check requires all four to succeed. This configuration does not itself establish that a candidate has passed those jobs; consult its actual run results.

@@ -2,6 +2,20 @@
 
 The optional Comms body records two policy terms. It supplies no carrier, mailbox binding, tmux operation or network restriction. The accepted Typify reader remains pinned. Native validation checks formation and recorded event emission; independent frame and runtime measurements establish the operational properties.
 
+## Delivery and persistent storage
+
+`workplace up` starts the carrier from the verified build when the plan declares mail. For a site with floors, each running floor serves its own writers and all floors commit deliveries to one private Git store. `workplace status` shows the store path and the seat-visible mailbox path. `workplace down` stops the carrier with its floor.
+
+For a new mail-enabled site the store is `$WORKPLACE_CONFIG/comms`, beside `BUILD`. It contains the `mail` branch plus each seat’s `in` and `sent` directories. An operator can inspect delivered messages with `git -C "$WORKPLACE_CONFIG/comms" log` after bringing the entire workplace down or deleting its build. The declared `mail : PATH` remains the mailbox path seats see. Enforced views mask the config clone and private workplace state and expose the individual mailbox. Unenforced seats share the operator’s Unix account and its filesystem access.
+
+Choose a different archive **before the first mail build** by setting `WORKPLACE_COMMS_DIR=archives/mail` in the configuration clone’s owner-only `.env`. Create the parent `archives` first. The setting accepts an absolute or relative physical path beneath the masked configuration clone, or `@state` for the private workplace state’s `mail` directory. A process environment setting takes precedence. An arbitrary host path outside these existing masks could expose everyone's letters to an enforced seat, so the build refuses it. Add the chosen archive path to the deployment’s Git ignore file.
+
+The workspace remembers the selected archive under its private state directory. A changed setting, missing archive or occupied destination stops the build before a second delivery history can start. Older installations with a physical `S/mail` repository continue using it automatically. No move is required.
+
+For a backup that can **resume delivery**, stop all floors and save the Git archive **and** the matching workplace state directory `S` (reported by `status` or in the sealed `mail.json`). The state holds the archive registration, outboxes, receipts, pending notifications, counters and per-floor journals. Also back up the declared mailbox directory for trusted-floor physical client endpoints that may hold pending submissions. Keep each directory at its original physical location for a restart. Site-owned notes and room-chat records are separate data and need their own backup if the site uses them.
+
+## Declarations
+
 | Form position                                   | Recorded term                                    |
 | ----------------------------------------------- | ------------------------------------------------ |
 | programs/COMMS.typify: `mail : PATH`            | `mail PATH`                                      |

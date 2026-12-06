@@ -2,6 +2,9 @@
 export LC_ALL=C
 set -o nounset -o pipefail
 unset TMUX TMUX_PANE XDG_STATE_HOME
+# The original carrier contract exercises the XDG layout at its literal paths.
+# Fresh sites, site settings and automatic legacy detection have distinct cases below.
+export WORKPLACE_COMMS_DIR=@state
 
 here=$(cd -P -- "${BASH_SOURCE[0]%/*}" && pwd -P)
 tool=${here%/tests}
@@ -6152,6 +6155,114 @@ t_keys_and_names() {
   rm -rf -- "$clone/BUILD"
 }
 
+t_comms_durable_archive() {
+  unset WORKPLACE_COMMS_DIR
+  scoped_clone
+  mkdir -p -- "$root/mailbox"
+  local probes='| add("harbor/dock/pilot/seat.typify"; ["report=" + $root + "/harbor/berth/archive-probe", "list=" + $root + "/config/comms/.git"])'
+  statements_plan "$comms_terms $comms_reach | $probe_args $probes"
+  check "the mail deployment plans" exit_is 0 wplan
+  check "a fresh build provisions its private archive beside BUILD" exit_is 0 wp build
+  local archive=$clone/comms s id hash
+  s=$(state_of)
+  check "the sealed mail map points directly at the archive" \
+    test "$(jq -r '.store' "$clone/BUILD/mail.json")" = "$archive"
+  check "the operator's archive is a physical private repository" \
+    bash -c '[[ -d $1/.git && ! -L $1 && $(stat -c %a "$1") == 700 ]]' _ "$archive"
+  check "up starts the integrated carrier" exit_is 0 wp up
+  check "the enforced seat cannot read the private archive" eventually_long grep -qxF "list $archive/.git: refused" "$root/harbor/berth/archive-probe"
+  printf '%s\n' 'to: Harbor Keeper' 'subject: durable' --- 'survives a rebuild' > "$scratch/letter"
+  request_raw pilot archive.md "$scratch/letter"
+  check "the carrier delivers the test letter" answered_ok pilot archive.md
+  id=$(answer_of pilot archive.md)
+  id=${id#ok }
+  hash=$(git -C "$archive" rev-parse --verify HEAD)
+  check "the committed store contains the recipient and sender copies" \
+    cmp -- "$archive/Harbor Keeper/in/$id.md" "$archive/Harbor Pilot/sent/$id.md"
+  check "down stops the carrier" exit_is 0 wp down
+  # Queue one additional request while the workplace is down. Its work is private
+  # runtime state, while the delivered letter already lives in the Git archive.
+  printf '%s\n' 'to: Harbor Keeper' 'subject: pending' --- 'also survives' > "$scratch/pending"
+  request_raw pilot queued.md "$scratch/pending"
+  check "unbuild removes the build" exit_is 0 wp unbuild
+  check "BUILD is gone" test ! -e "$clone/BUILD"
+  check "the committed letter survives outside BUILD" test "$(git -C "$archive" rev-parse HEAD)" = "$hash"
+  check "the queued request survives in private state" test -f "$s/comms/Harbor Pilot/out/queued.md"
+  check "rebuilding reopens the same store" exit_is 0 wp build
+  check "up restores the integrated carrier" exit_is 0 wp up
+  check "the original delivery and its history survive" \
+    test "$(git -C "$archive" show "$hash:Harbor Keeper/in/$id.md" | tail -n 1)" = 'survives a rebuild'
+  check "the restored carrier drains the pending request" answered_ok pilot queued.md
+  check "restored carrier stops" exit_is 0 wp down
+}
+
+t_comms_archive_settings() {
+  unset WORKPLACE_COMMS_DIR
+  scoped_clone
+  mkdir -p -- "$root/mailbox" "$clone/archives"
+  statements_plan "$comms_terms $comms_reach"
+  check "the site plans" exit_is 0 wplan
+  local archive="$clone/archives/correspondence" s
+  s=$(state_of)
+  (
+    umask 077
+    printf '%s\n' 'WORKPLACE_COMMS_DIR=archives/correspondence' > "$clone/.env"
+  )
+  check "a site setting chooses an archive under the masked site" exit_is 0 wp build
+  check "the build selected the override" test "$(jq -r '.store' "$clone/BUILD/mail.json")" = "$archive"
+  check "a whole unbuild keeps the archive" exit_is 0 wp unbuild
+  rm -f -- "$clone/.env"
+  check "the archive location is remembered without any setting" exit_is 0 wp build
+  check "the original custom archive is reopened" test "$(jq -r '.store' "$clone/BUILD/mail.json")" = "$archive"
+  rm -rf -- "$clone/BUILD"
+  check "a changed setting cannot split a site's history" exit_is 1 env WORKPLACE_COMMS_DIR=second "$BASH" "$loop" build
+  check "the conflicting setting created no alternate archive" test ! -e "$clone/second"
+  mv -- "$archive" "$archive.offline"
+  check "a missing established archive is reported, never re-created empty" exit_is 1 wp build
+  check "the missing archive was not silently recreated" test ! -e "$archive"
+  mv -- "$archive.offline" "$archive"
+  # A different state root sharing the same site directory cannot take its history.
+  check "a second state root cannot claim the registered archive" exit_is 1 env XDG_STATE_HOME="$scratch/second-state" WORKPLACE_COMMS_DIR="$archive" "$BASH" "$loop" build
+}
+
+t_comms_archive_floor_rebuild() {
+  unset WORKPLACE_COMMS_DIR
+  scoped_clone
+  floors_clone
+  mkdir -p -- "$root/mailbox"
+  statements_plan "$floors_terms | $comms_terms"
+  check "mail on a named floor plans" exit_is 0 wplan
+  check "the initial whole build creates the archive" exit_is 0 wp build
+  check "the floor publisher takes the registered archive lock" exit_is 0 wp build lodge
+  check "the newly published mail map reopens the initial archive" \
+    test "$(jq -r '.store' "$clone/BUILD/shared/$(top_gen)/mail.json")" = "$clone/comms"
+  check "status can inspect the published floors" exit_is 0 wp status
+}
+
+t_comms_archive_boundaries() {
+  unset WORKPLACE_COMMS_DIR
+  scoped_clone
+  mkdir -p -- "$root/mailbox"
+  statements_plan "$comms_terms $comms_reach"
+  check "the site plans" exit_is 0 wplan
+  local s invalid
+  s=$(state_of)
+  ln -s "$root" "$clone/outside"
+  for invalid in "$root/exposed" 'BUILD/history' 'PLAN/history' 'programs/history' '.git/history' 'outside/archive' '../elsewhere'; do
+    check "the archive rejects an exposed, generated or aliased location: $invalid" \
+      exit_is 1 env WORKPLACE_COMMS_DIR="$invalid" "$BASH" "$loop" build
+  done
+  mkdir -m 0700 "$clone/comms"
+  printf '%s\n' 'operator file' > "$clone/comms/untouched"
+  check "a pre-existing unknown directory is refused" exit_is 1 wp build
+  check "its contents are kept" test "$(cat "$clone/comms/untouched")" = 'operator file'
+  # Reproduce an existing deployment from before archive locations were configurable.
+  mkdir -pm 0700 -- "$s/mail"
+  git init -q --template= -b mail -- "$s/mail"
+  check "an existing private XDG Git store is used without migration" exit_is 0 wp build
+  check "the existing location is authoritative" test "$(jq -r '.store' "$clone/BUILD/mail.json")" = "$s/mail"
+}
+
 t_comms_store() {
   scoped_clone
   mkdir -p -- "$root/mailbox"
@@ -8270,6 +8381,10 @@ tests=(
   t_keys_and_names
   t_comms_fold
   t_comms_store
+  t_comms_durable_archive
+  t_comms_archive_settings
+  t_comms_archive_floor_rebuild
+  t_comms_archive_boundaries
   t_comms_carrier
   t_comms_mail
   t_comms_from_a_pane

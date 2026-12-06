@@ -25,7 +25,7 @@ build_scratch=""
 run_floor="" f_gen=""
 report_floors=()
 ALWAYS=(tmux setpriv env mkdir cp rm sha256sum stat)
-MAIL_PROGRAMS=(git timeout mktemp cat flock dd mv tail date)
+MAIL_PROGRAMS=(git timeout mktemp cat flock dd mv tail date ln readlink)
 LOG_PROGRAMS=(dd date tail head timeout mktemp cat ln readlink)
 JOURNAL_PROGRAMS=(systemd-run systemctl journalctl)
 CHAIN_PERIOD=10
@@ -1663,8 +1663,115 @@ store_env() {
 
 origins_at() { jq -r '[.[]? | "\(.path // "?"):\(.line // "?")"] | join(", ")'; }
 
+# Existing installations have a physical Git store in S/mail. A new archive has a
+# private pointer in S so losing BUILD (or removing an optional .env) never selects
+# a different empty store. The pointer is also used by floor builders for locking.
+mail_store_path() {
+  local state_dir=$1 pointer=$1/mail-archive
+  if [[ -L $pointer ]]; then
+    [[ ! -e $state_dir/mail && ! -L $state_dir/mail ]] || {
+      warn "both a mail archive pointer and a legacy store stand in $state_dir; restore a single matching archive"; return 1
+    }
+    readlink -- "$pointer"
+  elif [[ -e $pointer ]]; then
+    warn "the archive pointer $pointer is not a symbolic link"; return 1
+  else
+    printf '%s\n' "$state_dir/mail"
+  fi
+}
+
+mail_archive_path_ok() {
+  local candidate=$1 state_dir=$2 part
+  [[ $candidate == "$state_dir/mail" || $candidate == "$clone"/* ]] || {
+    warn "the mail archive must be inside the masked configuration directory $clone, or in this workplace's private state at $state_dir/mail"; return 1
+  }
+  [[ $candidate != *[[:cntrl:]]* && $(readlink -m -- "$candidate") == "$candidate" ]] || {
+    warn "the mail archive must have a physical, canonical path without control characters or symbolic links"; return 1
+  }
+  if [[ $candidate == "$clone"/* ]]; then
+    part=${candidate#"$clone"/}
+    case ${part%%/*} in
+      BUILD | PLAN | .git | programs | layers)
+        warn "the mail archive must be separate from BUILD, PLAN, repository metadata and language sources"; return 1
+        ;;
+    esac
+  fi
+}
+
+check_mail_archive() {
+  local store=$1 state_dir=$2
+  mail_archive_path_ok "$store" "$state_dir" || return 1
+  [[ -d $store && ! -L $store && -d $store/.git && ! -L $store/.git && $(stat -c '%u:%a' -- "$store") == "$EUID:700" ]] || {
+    warn "$store is not the mail's repository, a directory of this user's with mode 700 that holds .git"; return 1
+  }
+  [[ $store == "$state_dir/mail" ]] && return 0
+  local owner=$store/.git/workplace-owner
+  [[ -f $owner && ! -L $owner && $(stat -c '%u:%a' -- "$owner") == "$EUID:600" ]] \
+    && [[ $(< "$owner") == "$clone"$'\n'"$state_dir" ]] || {
+    warn "$store is not a mail archive created for this configuration and state directory"; return 1
+  }
+}
+
+prepare_mail_archive() {
+  local state_dir=$1 requested saved stage pointer=$1/mail-archive
+  [[ ${WORKPLACE_COMMS_DIR-} != *[[:cntrl:]]* ]] || {
+    warn "WORKPLACE_COMMS_DIR contains a control character"; return 1
+  }
+  requested=$(site_setting WORKPLACE_COMMS_DIR) || return 1
+  if [[ $requested == @state ]]; then
+    requested=$state_dir/mail
+  elif [[ -n $requested && $requested != /* ]]; then requested=$clone/$requested; fi
+  saved=$(mail_store_path "$state_dir") || return 1
+  if [[ -L $pointer || -e $saved || -L $saved ]]; then
+    [[ -z $requested || $requested == "$saved" ]] || {
+      warn "the existing mail archive is $saved; the requested location differs. Restore the existing setting to keep delivering there"; return 1
+    }
+    check_mail_archive "$saved" "$state_dir" || return 1
+    store=$saved
+    return 0
+  fi
+  [[ -z ${rebuild_floor-} ]] || {
+    warn "build $rebuild_floor refuses: the plan holds mail and its store is missing; a whole build is needed"; return 1
+  }
+  if [[ -d $state_dir/comms && -z $requested ]]; then
+    warn "private delivery state exists but its archive is missing; restore the matching archive before rebuilding"; return 1
+  fi
+  store=${requested:-$clone/comms}
+  mail_archive_path_ok "$store" "$state_dir" || return 1
+  if [[ -e $store || -L $store ]]; then
+    # A previous archive without its registration can mean the matching queues,
+    # receipts and delivery counter were lost. Do not start a fresh ledger on it.
+    check_mail_archive "$store" "$state_dir" || return 1
+    local -a contents=("$store"/*)
+    local refs
+    refs=$(store_env "$store" git -C "$store" for-each-ref --format=x) || return 1
+    [[ ${#contents[@]} == 1 && ${contents[0]} == "$store/.git" && -z $refs ]] || {
+      warn "the archive location $store has data but its private registration is missing; restore its matching state"; return 1
+    }
+    # An interruption after publishing the empty archive and before registration
+    # can be retried. Published mail always has both a seat directory and a ref.
+  else
+    # Stage in the same parent and publish without replacing anything. A second
+    # builder may have installed the same store before this rename.
+    stage=$(mktemp -d -- "${store%/*}/.workplace-mail.XXXXXXXX") || return 1
+    if ! store_env "$stage" git init -q --template= -b mail -- "$stage" 6>&- 7>&- \
+      || ! (umask 077 && printf '%s\n' "$clone" "$state_dir" > "$stage/.git/workplace-owner") \
+      || ! mv -nT -- "$stage" "$store"; then
+      rm -rf -- "$stage"
+      warn "cannot initialize the mail archive at $store"; return 1
+    fi
+    if [[ -d $stage ]]; then rm -rf -- "$stage"; else say "mail: the store $store is made"; fi
+  fi
+  check_mail_archive "$store" "$state_dir" || return 1
+  if [[ $store != "$state_dir/mail" ]]; then
+    ln -sT -- "$store" "$pointer" 2> /dev/null || [[ -L $pointer && $(readlink -- "$pointer") == "$store" ]] || {
+      warn "cannot record the archive at $pointer; another location may already be registered"; return 1
+    }
+  fi
+}
+
 make_mail() {
-  local workplace=$1 path state_dir store comms entries='[]' seat name box rel status origins at
+  local workplace=$1 path state_dir store comms entries='[]' seat name box rel origins at
   path=$(jq -r '.view.mail.path // empty' <<< "$folded")
   [[ -n $path ]] || return 0
   need_mail_programs || exit $?
@@ -1680,21 +1787,8 @@ make_mail() {
   fi
   state_dir=$state_dir/$workplace
   [[ -d $state_dir && ! -L $state_dir ]] || die "the state directory $state_dir is missing" 2
-  store=$state_dir/mail comms=$state_dir/comms
-  if [[ ! -e $store && ! -L $store ]]; then
-    [[ -z ${rebuild_floor-} ]] || die "build $rebuild_floor refuses: the plan holds mail and its store $store is missing; a whole build is needed"
-    mkdir -m 0700 -- "$store" || die "cannot make $store" 2
-    store_env "$store" git init -q --template= -b mail -- "$store" > "${build_scratch:-$build_dir}/git.out" 2>&1 6>&- 7>&-
-    status=$?
-    if ((status != 0)); then
-      rm -rf -- "$store"
-      die "cannot make the mail's repository $store: $(tail -n 1 "${build_scratch:-$build_dir}/git.out")" 2
-    fi
-    rm -f -- "${build_scratch:-$build_dir}/git.out"
-    say "mail: the store $store is made"
-  fi
-  [[ -d $store && ! -L $store && -d $store/.git && ! -L $store/.git && $(stat -c %a -- "$store") == 700 && $(stat -c %u -- "$store") == "$EUID" ]] \
-    || die "build refuses: $store is not the mail's repository, a directory of this user's with mode 700 that holds .git"
+  prepare_mail_archive "$state_dir" || die "build refuses: cannot prepare the mail archive"
+  comms=$state_dir/comms
   # With floors each floor's carrier keeps what it takes in its own state, S/floors/F/comms/taken (5.162 point 1).
   local taken_floor
   if [[ -n ${rebuild_floor-} ]]; then
@@ -1735,7 +1829,10 @@ make_mail() {
     box=$name
     if [[ -z ${rebuild_floor-} ]] || { [[ $(jq -r '.floor' <<< "$seat") == "$rebuild_floor" ]] \
       && ! jq -e --arg name "$name" 'any(.seats[]; .name==$name)' "$rebuild_old_mail" > /dev/null; }; then
-      for rel in "mail/$box/in" "mail/$box/sent" "comms/$box/out" "comms/$box/answers"; do
+      for rel in "$box/in" "$box/sent"; do
+        make_dirs "$store" "$rel" || die "build refuses: $bad_dir is not a directory of this user's with mode 700, where the mailbox of $name stands"
+      done
+      for rel in "comms/$box/out" "comms/$box/answers"; do
         make_dirs "$state_dir" "$rel" || die "build refuses: $bad_dir is not a directory of this user's with mode 700, where the mailbox of $name stands"
       done
     fi
@@ -1940,8 +2037,11 @@ generation_state_entries() {
         warn "$path is not a file of this user's with mode 600, where the frame keeps its locks, holders and journals"; return 1
       }
   done
-  if [[ $store_held != held && -d $state_dir/mail && ! -L $state_dir/mail ]]; then
-    exec {fd}< "$state_dir/mail" || return 1
+  local store
+  store=$(mail_store_path "$state_dir") || return 1
+  if [[ $store_held != held && -d $store && ! -L $store ]]; then
+    mail_archive_path_ok "$store" "$state_dir" || return 1
+    exec {fd}< "$store" || return 1
     if ! flock -n "$fd"; then
       exec {fd}<&-; return 0
     fi
@@ -2286,7 +2386,8 @@ generation_floor_locked() {
   fi
   if [[ -n $folded && $(jq -r '.view.mail.path // empty' <<< "$folded") != '' ]]; then
     need_mail_programs || exit 2
-    [[ -d $build_state_dir/mail && ! -L $build_state_dir/mail && -d $build_state_dir/mail/.git && ! -L $build_state_dir/mail/.git ]] \
+    local store
+    store=$(mail_store_path "$build_state_dir") && check_mail_archive "$store" "$build_state_dir" \
       || die "build $floor refuses: the plan holds mail and its store is missing; a whole build is needed"
   fi
   if [[ -e $marker || -L $marker ]]; then
@@ -3312,6 +3413,10 @@ set_mail() {
     return 1
   fi
   need_mail_programs || return 1
+  local store
+  store=$(mail_store_path "$state_dir") && [[ $store == "$(jq -r '.store' "$mail")" ]] && check_mail_archive "$store" "$state_dir" || {
+    warn "the mail archive differs from the verified build or is missing"; return 1
+  }
   dir=$(jq -r '.path' "$mail")
   [[ -d $dir ]] || {
     warn "the mail path $dir is not a directory on the machine; the frame shows each seat its mailbox there (the mail at $(jq -c '.origins // []' "$mail" | origins_at))"; return 1
@@ -5627,7 +5732,11 @@ cmd_carry() {
   [[ -f $mail || -f $records ]] || die "the build holds no mail and keeps no record, and the carrier has nothing to do" 2
   [[ -d $run_dir/carrier ]] || die "the carrier is started by up, which makes $run_dir/carrier" 2
   cd -- "$run_dir/carrier" || die "cannot enter $run_dir/carrier" 2
-  if [[ -f $mail ]]; then state_dir=$(jq -r '.state' "$mail"); else
+  if [[ -f $mail ]]; then
+    state_dir=$(jq -r '.state' "$mail")
+    local registered_store
+    registered_store=$(mail_store_path "$state_dir") && [[ $registered_store == "$(jq -r '.store' "$mail")" ]] && check_mail_archive "$registered_store" "$state_dir" || die "the carrier's registered mail archive is missing or differs from the verified build" 2
+  else
     state_dir=$(jq -r '.state' "$records")
     state_dir=${state_dir%/floors/"$run_floor"}
   fi
@@ -6314,7 +6423,7 @@ cmd_down() {
 }
 
 store_status() {
-  local store=$1 file=${1%/mail}/store.holder fields cmd='' fd held=0
+  local store=$1 file=$2/store.holder fields cmd='' fd held=0
   [[ -f $file && ! -L $file ]] || return 0
   if [[ -d $store && ! -L $store ]]; then
     exec {fd}< "$store" || return 0
@@ -6364,7 +6473,7 @@ seats_report() {
     say "mail    the store $(jq -r '.store' "$b_mail"), shown at $(jq -r '.path' "$b_mail"); requests waiting in the seats' out: $waiting"
     ((${#waits[@]})) && printf '%s\n' "${waits[@]}"
     jq -r '.seats[] | select(.officeMailContact) | "mail    \(.name) (\(.seat | join("/"))) is office \(.seat[0])’s external mail contact"' "$b_mail"
-    [[ $b_layout == generations ]] && store_status "$(jq -r '.store' "$b_mail")"
+    [[ $b_layout == generations ]] && store_status "$(jq -r '.store' "$b_mail")" "$(jq -r '.state' "$b_mail")"
     file=$(jq -r '.comms' "$b_mail")/wake.json
     if [[ -f $file ]]; then
       local pointed='[]' state_path

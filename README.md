@@ -252,7 +252,7 @@ bin/workplace unbuild
 It names the twenty files of `BUILD` that it removes, then the key homes that it removes (`unbuild: removed the key homes in …, 4 homes, …`), and last says which part of the state directory it keeps:
 
 ```text
-unbuild: the state directory …/state/workplace/config-3461cbd94fbf is kept, with everything in it but the key homes: carrier.lock, comms, homes, homes.json, mail-archive, records, values.json
+unbuild: the state directory …/state/workplace/config-3461cbd94fbf is kept, with everything in it but the key homes: carrier.lock, comms, homes, homes.json, mail, records, values.json
 ```
 
 What stays on the disk, then: the description and its `PLAN` in `config`, the delivered letters and their Git history in `config/comms`, the kept record of the two terminals in its `records`, the values you wrote, the folders and stand-ins that you made, and `public/note-from-pilot`, the one file that a seat was allowed to make. What is gone: the terminals, the helpers, `BUILD` and the keys that were made for the seats. The example lives in one directory, so this removes all of it:

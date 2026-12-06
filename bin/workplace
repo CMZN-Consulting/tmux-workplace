@@ -1667,17 +1667,8 @@ origins_at() { jq -r '[.[]? | "\(.path // "?"):\(.line // "?")"] | join(", ")'; 
 # private pointer in S so losing BUILD (or removing an optional .env) never selects
 # a different empty store. The pointer is also used by floor builders for locking.
 mail_store_path() {
-  local state_dir=$1 pointer=$1/mail-archive
-  if [[ -L $pointer ]]; then
-    [[ ! -e $state_dir/mail && ! -L $state_dir/mail ]] || {
-      warn "both a mail archive pointer and a legacy store stand in $state_dir; restore a single matching archive"; return 1
-    }
-    readlink -- "$pointer"
-  elif [[ -e $pointer ]]; then
-    warn "the archive pointer $pointer is not a symbolic link"; return 1
-  else
-    printf '%s\n' "$state_dir/mail"
-  fi
+  local entry=$1/mail
+  if [[ -L $entry ]]; then readlink -- "$entry"; else printf '%s\n' "$entry"; fi
 }
 
 mail_archive_path_ok() {
@@ -1713,7 +1704,7 @@ check_mail_archive() {
 }
 
 prepare_mail_archive() {
-  local state_dir=$1 requested saved stage pointer=$1/mail-archive
+  local state_dir=$1 requested saved stage pointer=$1/mail
   [[ ${WORKPLACE_COMMS_DIR-} != *[[:cntrl:]]* ]] || {
     warn "WORKPLACE_COMMS_DIR contains a control character"; return 1
   }

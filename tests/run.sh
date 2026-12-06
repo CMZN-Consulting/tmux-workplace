@@ -6167,6 +6167,7 @@ t_comms_durable_archive() {
   s=$(state_of)
   check "the sealed mail map points directly at the archive" \
     test "$(jq -r '.store' "$clone/BUILD/mail.json")" = "$archive"
+  check "the legacy operator path resolves to the same physical store" test "$(readlink -- "$s/mail")" = "$archive"
   check "the operator's archive is a physical private repository" \
     bash -c '[[ -d $1/.git && ! -L $1 && $(stat -c %a "$1") == 700 ]]' _ "$archive"
   check "up starts the integrated carrier" exit_is 0 wp up

@@ -92,7 +92,7 @@ setup() {
   printf '%s\n' page > "$root/harbor/charts/page"
   printf '%s\n' page > "$root/harbor/scratch/page"
   printf '%s\n' page > "$root/orchard/almanac/page"
-  cp -- "$fixtures/probe" "$fixtures/racer" "$fixtures/paster" "$fixtures/forge" "$root/tools/"
+  cp -- "$fixtures/probe" "$fixtures/racer" "$fixtures/paster" "$fixtures/screen-probe" "$fixtures/forge" "$root/tools/"
   clone=$root/config
   make_clone "$clone"
   export WORKPLACE_ROOT=$root
@@ -6910,6 +6910,30 @@ t_wake_fold() {
   check "[C93] naming the term" said 'programs/COMMS.typify:9, programs/COMMS.typify:10: the wake'"'"'s pattern "a{1" is not an extended regular expression'
 }
 
+# Hold an unfinished pointer across two screen redraws, then submit it with another line.
+# A timed read can consume and discard the prefix when the redraw timer expires.
+t_screen_probe_input() {
+  local feed=$scratch/input screen=$scratch/screen typed=$scratch/typed rendered=$scratch/rendered writer pid
+  mkfifo -- "$feed" || return 1
+  printf '%s\n' busy > "$screen"
+  "$fixtures/probe" Watch "screen=$screen" "typed=$typed" < "$feed" > "$rendered" &
+  pid=$!
+  exec {writer}> "$feed"
+  check "the screen probe starts busy" eventually grep -q working "$rendered"
+  printf '%s' 'mail: 2 new, ' >&"$writer"
+  printf '%s\n' ready > "$screen"
+  check "the ready screen appears while a line is unfinished" eventually grep -q 'for shortcuts' "$rendered"
+  printf '%s\n' far > "$screen"
+  check "a second screen change appears while that line is still held" eventually grep -q '  four' "$rendered"
+  check "a partial line is never recorded as submitted" test ! -e "$typed"
+  printf '%s\n' 'newest letter' 'second line' >&"$writer"
+  check "the first submit keeps every byte across redraws and the next line stays separate" \
+    eventually file_is "$typed" $'mail: 2 new, newest letter\nsecond line'
+  exec {writer}>&-
+  kill "$pid" 2> /dev/null || :
+  wait "$pid" 2> /dev/null || :
+}
+
 t_wake() {
   scoped_clone
   if [[ -n ${WORKPLACE_TEST_WAKE_DELAY-} ]]; then
@@ -7009,6 +7033,10 @@ t_wake() {
   T copy-mode -q -t "$pane"
   check "[C94] once the mode is left, the pane gets one pointer, for all that came since" \
     file_comes_to "$c/typed" "$(pointer 2 "$p2")"
+  if ! file_is "$c/typed" "$(pointer 2 "$p2")"; then
+    note "  Watch pane after copy mode: $(T display-message -p -t "$pane" 'id=#{pane_id} dead=#{pane_dead} mode=#{pane_in_mode}')"
+    note "  Watch wake receipts: $(jq -sc '[.[] | select(.action == "wake" and .target == ["Harbor Watch"])]' "$s/comms/record")"
+  fi
   check "[C94] three mails delivered between two pointers give one pointer, with the count 3 and the newest id" \
     file_comes_to "$b/typed" "$(printf '%s\n' "$(pointer 1 "$id1")" "$(pointer 3 "$newest")")"
   check "[C133] and it went a minute or more after the first" eventually \
@@ -8415,6 +8443,7 @@ tests=(
   t_comms_mail
   t_comms_from_a_pane
   t_wake_fold
+  t_screen_probe_input
   t_wake
   t_typing_apart
   t_records_fold

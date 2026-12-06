@@ -1,0 +1,38 @@
+import os
+import select
+import sys
+
+
+name, screen, typed = sys.argv[1:]
+waits = b"probe " + os.fsencode(name) + b" waits\nwaiting>"
+displays = {
+    b"ready": waits + b" \n? for shortcuts\x1b[1A\x1b[10G",
+    b"menu": b"waiting>\nDo you want to go on?\n> 1. Yes\n  2. Yes, and do not ask again\n  3. No\nEsc to cancel\n",
+    b"far": waits + b"\n\n  one\n\n  two\n  three\n\n  four\n",
+}
+busy = b"waiting>\n" + b"\n" * 100 + b"working\n"
+shown = None
+draft = bytearray()
+while True:
+    try:
+        with open(screen, "rb") as stream:
+            state = stream.readline().rstrip(b"\n")
+    except FileNotFoundError:
+        state = b""
+    if state != shown:
+        os.write(1, b"\x1b[H\x1b[2J" + displays.get(state, busy))
+        shown = state
+
+    # Time out only the readiness check. Keep unfinished input across redraws.
+    if not select.select([0], [], [], 0.2)[0]:
+        continue
+    chunk = os.read(0, 4096)
+    if not chunk:
+        break
+    draft.extend(chunk)
+    end = draft.rfind(b"\n") + 1
+    if end:
+        with open(typed, "ab") as stream:
+            stream.write(draft[:end])
+        del draft[:end]
+        shown = None

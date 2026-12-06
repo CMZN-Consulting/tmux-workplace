@@ -36,6 +36,12 @@ def verify(method, foundation, seats):
         (config / "workplace.json").write_text(json.dumps(doc))
         (config / "programs/KINDS.typify").write_text("kind : claude\n")
 
+        adapter = FRAME / "adapters/claude/bin/workplace-adapt-claude"
+        catalog_argv = [str(adapter), "--workplace-seat-v1"]
+        (config / "programs/HARNESSES.typify").write_text(
+            "claude : " + json.dumps(catalog_argv) + "\n"
+        )
+
         assembled = root / "assembled"
         assembled.mkdir()
         # This is the same assembly entry the public planner and starter formatter use.
@@ -68,19 +74,60 @@ def verify(method, foundation, seats):
         if changes:
             raise ValueError(f"shared formatter would change {', '.join(changes)}")
 
+        names = {}
+        for line in (imported / "STRUCTURE.typify").read_text().splitlines():
+            if line.startswith("seat : "):
+                name, address = line.removeprefix("seat : ").split(" = ")
+                names[tuple(address.split(" / "))] = name
         seen = set()
+        tails = {}
         for start in tree.glob("programs/OFFICE*/ROOM*/SEAT*/run/START.typify"):
             if start.is_relative_to(tree / "programs/OFFICE[home]"):
                 continue
-            command = json.loads(start.read_text().removeprefix("command : "))
-            name = command[command.index("-n") + 1]
-            role = command[-1].split()[0].removeprefix("/")
+            lines = start.read_text().splitlines()
+            if len(lines) != 2 or "harness : claude" not in lines:
+                raise ValueError(
+                    f"{start}: expected the Claude adapter and seat arguments"
+                )
+            options = next(line for line in lines if line.startswith("arguments : "))
+            args = json.loads(options.removeprefix("arguments : "))
+            name = args[args.index("-n") + 1]
+            role = args[-1].split()[0].removeprefix("/")
+            address = tuple(
+                part.split("[", 1)[1][:-1]
+                for part in start.relative_to(tree / "programs").parts[:3]
+            )
+            seat_key = address[2]
+            room = start.parents[2].name
+            paired = room in ("ROOM[cores]", "ROOM[discussion]")
+            if paired:
+                expected_role = "core" if room == "ROOM[cores]" else "analyst"
+                effort = {"0": "xhigh", "1": "high", "2": "medium"}[seat_key[-1]]
+            else:
+                expected_role = (
+                    "processor" if seat_key.startswith("processor-") else seat_key
+                )
+                effort = "xhigh"
+            fixed = [
+                "-n",
+                name,
+                "--model",
+                "sonnet" if paired else "opus",
+                "--effort",
+                effort,
+            ]
+            if expected_role == "core":
+                fixed += ["--tools", "Read,Write"]
             if (
-                command[0] != "claude"
+                args[:-1] != fixed
+                or role != expected_role
+                or name != names.get(address)
                 or name in seen
                 or not (method / ".claude/skills" / role / "SKILL.md").is_file()
             ):
-                raise ValueError(f"{start}: invalid role launch")
+                raise ValueError(
+                    f"{start}: invalid role, model, effort or tool selection"
+                )
             seat_root = start.parent.parent
             cwd = (seat_root / "DIRECTORIES.typify").read_text().splitlines()
             if (
@@ -91,8 +138,34 @@ def verify(method, foundation, seats):
                     f"{seat_root}: missing method working directory or agent kind"
                 )
             seen.add(name)
+            tails[address] = args
         if len(seen) != seats:
             raise ValueError(f"expected {seats} seats, found {len(seen)}")
+        (root / "matrices" / method.name).mkdir(parents=True)
+        (root / "seats/shell").mkdir(parents=True)
+        subprocess.run(
+            [FRAME / "bin/workplace", "plan", "--no-inventory"],
+            env=dict(
+                os.environ, WORKPLACE_ROOT=str(root), WORKPLACE_CONFIG=str(config)
+            ),
+            check=True,
+        )
+        manifest = json.loads((config / "PLAN/manifest.json").read_bytes())
+        receipts = manifest["adapters"]
+        expected = set(names)
+        if (
+            {tuple(r["seat"]) for r in receipts} != expected
+            or len(receipts) != seats
+            or any(
+                r["path"] != str(adapter)
+                or r["harness"] != "claude"
+                or r.get("arguments") != tails[tuple(r["seat"])]
+                for r in receipts
+            )
+        ):
+            raise ValueError(
+                "the plan must admit the dedicated Claude adapter for every imported seat"
+            )
         print(
             f"{len(seen)} distinct launches and project skills checked in the formatted Foundation site"
         )

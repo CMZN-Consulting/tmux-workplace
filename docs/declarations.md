@@ -26,6 +26,8 @@ The site's `programs/HARNESSES.typify` supplies the absolute path to the adapter
 local-base : ["/opt/base-model-harness/bin/workplace-adapt-raw", "--workplace-seat-v1", "--endpoint", "http://127.0.0.1:8080", "--max-tokens", "64"]
 ```
 
+Sites can share a catalog launch across seats and add role-specific values with an optional `arguments : ["one argument", "another"]` in each named seat’s `run/START.typify`. These strings follow the catalog’s fixed executable, API marker and any site-supplied arguments. An ordinary terminal supplies its full argv in its own `command` line. The packaged Claude adapter is an example of a shared launch. [Matrix office setup](handbook/Matrix-offices.md)
+
 The executable's JSON descriptor lives beside it. The selected key, descriptor and invocation must agree. Each seat has exactly one start and runs in its first declared directory. Two seats of one kind can choose different harnesses, and two kinds can share an adapter. Kind-specific homes and runtime values are declared separately. Existing deployments that pin their own earlier declarations keep their launch syntax. [Write a seat adapter](handbook/Write-a-seat-adapter.md) · [Host declarations](../layers/Host.typify)
 
 `tests/fixtures/reader-workplace/` preserves the historical absolute-path reference, its four archived layers and generated PLAN/. Its raw-path reader plan is 63418a5f… and its independently compared 78-row view is cd4e82c6…, written by the frame at f4ea33f.

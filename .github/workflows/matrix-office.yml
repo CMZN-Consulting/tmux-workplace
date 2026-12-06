@@ -9,6 +9,9 @@ on:
       frame_commit:
         required: true
         type: string
+      foundation_commit:
+        required: true
+        type: string
       seats:
         required: true
         type: number
@@ -34,7 +37,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: CMZN-Consulting/tmux-workplace-foundation
-          ref: f08d7c78c728d29bce77c73813c0d9df0defc278
+          ref: ${{ inputs.foundation_commit }}
           path: foundation
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -63,4 +66,11 @@ jobs:
           bun install --frozen-lockfile
           bun run format:check
           cd "$GITHUB_WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/office-reader"
+          cat > "$RUNNER_TEMP/office-reader/typify" <<'EOF'
+          #!/bin/sh
+          exec racket "$FORMATTER_TYPIFY_SOURCE/src/main.rkt" "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/office-reader/typify"
+          export PATH="$RUNNER_TEMP/office-reader:$PATH"
           python3 frame/tests/check-matrix-office.py "matrices/$METHOD" foundation --seats "$SEATS"

@@ -1,5 +1,14 @@
 An ordinary terminal declares `agent : none` and uses `command : ["/bin/sh"]`. A named agent using the version 2 Start declaration selects its harness with a line such as `harness : local-base`. The site supplies the dedicated adapter in `programs/HARNESSES.typify`. Its seat kind can select shared policies or a kept program home independently of that choice. [Write a seat adapter](Write-a-seat-adapter.md) · [Launch declarations](https://github.com/CMZN-Consulting/tmux-workplace/blob/main/docs/declarations.md)
 
+A Claude seat can use the native terminal interface with the adapter included in the frame. The receiving site registers `workplace-adapt-claude` in its harness catalog. The seat supplies the role-specific flags as literal arguments:
+
+```typify
+harness : claude
+arguments : ["-n", "Reviewer", "--model", "sonnet"]
+```
+
+The adapter starts the installed Claude CLI in the seat’s terminal and leaves interactive permission decisions to Claude. Its mail capability is manual. An idle process alone gives the carrier no evidence that the CLI has read a letter. [Write a seat adapter](Write-a-seat-adapter.md) · [Use the Matrix offices](Matrix-offices.md)
+
 For an API-billed seat, include the Runtime layer, declare a view and place one authentication declaration in the seat's `RUNTIME.typify`. Supply the corresponding key in the operator-owned `.env` next to `workplace.json` or through the existing scoped `values.json`.
 
 | Authentication declaration | Variable delivered to that seat |

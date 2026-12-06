@@ -2,7 +2,7 @@
 
 A site can mount a reusable office on any floor that houses offices. The office supplies rooms, seats, working directories and launch programs. The site owns the floor, credentials, permissions, mail routes and storage. Review the export's launch commands and access declarations as you would your own site source.
 
-Check the receiving site's Start declaration against the exported seats. Start version 2 expects each named agent to select a dedicated adapter. The Matrix guide lists a compatible Foundation revision for the original direct-command exports. [Matrix office compatibility](handbook/Matrix-offices.md)
+Check the receiving site's Start declaration against the exported seats. Start version 2 expects each named agent to select a dedicated adapter. Each Matrix export keeps its per-seat role arguments and uses the receiving site’s Claude adapter. The Matrix guide also lists the starter for the original direct-command exports. [Matrix office compatibility](handbook/Matrix-offices.md)
 
 Copy the export into the site's configuration directory and add an entry to the existing `workplace.json`. For example, these two office packages share one floor:
 

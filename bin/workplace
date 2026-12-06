@@ -3140,6 +3140,43 @@ start_agents() {
   done < <(jq -c '.seats[]' "$keys")
 }
 
+# Read site-local defaults as data. The config clone is masked on enforced floors.
+# Keep the JSON stream inside pipes, including when a value contains shell syntax.
+site_env_json() {
+  local file=${1:-$clone/.env} mode
+  if [[ ! -e $file && ! -L $file ]]; then
+    printf '{}\n'; return
+  fi
+  [[ -f $file && ! -L $file && -O $file && -r $file ]] || {
+    warn "$file must be a readable regular file owned by the operator"; return 1
+  }
+  mode=$(stat -c %a -- "$file") || return 1
+  if [[ -s $file ]] && ((8#$mode & 8#077)); then
+    warn "$file needs owner-only permissions (chmod 600)"; return 1
+  fi
+  jq -Rsc '
+    def trim: sub("^\\s+";"") | sub("\\s+$";"");
+    def literal:
+      if startswith("\"") or startswith("\u0027") then
+        if length >= 2 and .[0:1] == .[-1:] then .[1:-1] else error("quote") end
+      else . end;
+    reduce (split("\n")[] | sub("\r$";"") | trim | select(. != "" and (startswith("#") | not))) as $line
+      ({}; if ($line | test("^[A-Za-z_][A-Za-z0-9_]*=")) and ($line | test("[\\x00-\\x1f]") | not) then
+         ($line | index("=")) as $i | ($line[:$i]) as $key
+         | if has($key) then error("duplicate") else .[$key] = ($line[$i+1:] | trim | literal) end
+       else error("assignment") end)' "$file" 2> /dev/null || {
+    warn "$file contains an invalid or duplicate assignment"; return 1
+  }
+}
+
+site_setting() {
+  local name=$1
+  if [[ -n ${!name+x} ]]; then
+    printf '%s\n' "${!name}"; return
+  fi
+  site_env_json | jq -r --arg n "$name" '.[$n] // ""'
+}
+
 values_problems() {
   local file=$1 mode owner
   [[ -f $file && ! -L $file ]] || {
@@ -3180,12 +3217,15 @@ value_places() {
   fi
   name=$(jq -r --argjson k "$2" 'def term: if type == "object" then .term else . end;
     [.programs[].plan[] | term | select(.[0] == "pane" and .[1:4] == $k) | .[4]][0] // ""' "$plan" 2> /dev/null)
-  jq --raw-output0 --argjson k "$2" --arg name "$name" --argjson names "$3" --argjson with "$4" '
+  local scoped=${1:-/dev/null}
+  [[ -f $scoped ]] || scoped=/dev/null
+  site_env_json | jq --raw-output0 --slurpfile scoped "$scoped" --argjson k "$2" --arg name "$name" --argjson names "$3" --argjson with "$4" '
+    . as $env | ($scoped[0] // {}) |
     [["seat", (.seats // {})[$name]], ["room", (.rooms // {})[$k[0:2] | join("/")]],
-     ["office", (.offices // {})[$k[0]]], ["workplace", .workplace]] as $places
+     ["office", (.offices // {})[$k[0]]], ["workplace", .workplace], [".env", $env]] as $places
     | $names[] as $n
-    | ([$places[] | select(.[1] != null and (.[1] | has($n))) | [.[0], .[1][$n]]][0]) as $hit
-    | $n, ($hit[0] // ""), (if $with then ($hit[1] // "") else empty end)' "$1" 2> /dev/null
+    | ([$places[] | select(.[1] != null and ((.[1][$n] // "") != "")) | [.[0], .[1][$n]]][0]) as $hit
+    | $n, ($hit[0] // ""), (if $with then ($hit[1] // "") else empty end)' 2> /dev/null
 }
 
 workplace_state() {
@@ -3202,13 +3242,14 @@ check_values() {
   seats='[]'
   [[ -f $b_view ]] && seats=$(jq -c --arg f "$run_floor" '[.seats[] | select(has("expects") and ($f == "" or .floor == $f)) | {seat, names: [.expects[].name]}]' "$b_view")
   file=$state_dir/values.json
+  site_env_json > /dev/null || return 1
   if [[ -n $state_dir && (-e $file || -L $file) ]]; then
     mapfile -t problems < <(values_problems "$file")
     if ((${#problems[@]})); then
       for line in "${problems[@]}"; do warn "$line"; done
       return 1
     fi
-  elif [[ $seats != '[]' ]]; then
+  elif [[ $seats != '[]' && ! -f $clone/.env ]]; then
     warn "a seat expects a value at its start, and there is no run-time file ${file:-in a state directory, since neither XDG_STATE_HOME nor HOME is an absolute path}"
     [[ -n $state_dir ]] || return 1
   fi
@@ -3218,7 +3259,7 @@ check_values() {
     names=$(jq -c '.names' <<< "$entry")
     state=$(jq -c --argjson k "$key" --arg n "$names" '.slots[(["expects"] + $k | tojson)] = $n' <<< "$state")
     fields=()
-    [[ -f $file ]] && mapfile -d '' -t fields < <(value_places "$file" "$key" "$names" false)
+    mapfile -d '' -t fields < <(value_places "$file" "$key" "$names" false)
     for name in $(jq -r '.[]' <<< "$names"); do
       for ((i = 0; i < ${#fields[@]}; i += 2)); do
         [[ ${fields[i]} == "$name" && -n ${fields[i + 1]} ]] && continue 2
@@ -3973,8 +4014,9 @@ exec_data() {
     file=$(jq -r '.values // ""' <<< "$record")
     key=$(jq -c '.key' <<< "$record")
     [[ -n $file ]] || die "the seat $seat expects a value at its start, and its record names no run-time file" 2
-    [[ -e $file || -L $file ]] || die "the seat $seat expects the value ${expected[0]} at its start, and there is no run-time file $file" 2
-    mapfile -t problems < <(values_problems "$file")
+    [[ -e $file || -L $file || -f $clone/.env ]] || die "the seat $seat expects the value ${expected[0]} at its start, and there is no run-time file $file or $clone/.env" 2
+    problems=()
+    if [[ -e $file || -L $file ]]; then mapfile -t problems < <(values_problems "$file"); fi
     if ((${#problems[@]})); then
       for i in "${problems[@]}"; do warn "$i"; done
       die "the seat $seat does not start" 2
@@ -5888,8 +5930,9 @@ cmd_why_once() {
   fi
   if [[ -n $state_dir && $names != "[]" ]]; then
     file=$state_dir/$workplace/values.json
-    if [[ -e $file || -L $file ]]; then
-      mapfile -t problems < <(values_problems "$file")
+    if [[ -e $file || -L $file || -f $clone/.env ]]; then
+      problems=()
+      if [[ -e $file || -L $file ]]; then mapfile -t problems < <(values_problems "$file"); fi
       if ((${#problems[@]})); then
         values_note=${problems[0]}
       else
@@ -5956,7 +5999,8 @@ cmd_why_once() {
              end),
             (($folded_seat.expects? // [])[]
              | "value \(.name): expected by \(.scopes | map("the \(.)'s") | join(" and ")) term\(if (.scopes | length) > 1 then "s" else "" end), from \([.origins[] | at(.)] | join(", ")); "
-               + (if $supplied[.name] != null then "supplied by the \($supplied[.name]) in \($values)"
+               + (if $supplied[.name] == ".env" then "supplied by the site .env"
+                  elif $supplied[.name] != null then "supplied by the \($supplied[.name]) in \($values)"
                   elif $valuesnote != "" then "not supplied: \($valuesnote)"
                   else "missing from \($values)" end)),
             (if $path == $clone or beneath($path; $clone) then
@@ -6193,6 +6237,9 @@ cmd_doctor_once() {
   if [[ $config == /* && -f $dplan && -n $state_dir ]]; then
     workplace=$(jq -r '[.programs[].plan[] | if type == "object" then .term else . end | select(.[0] == "workplace" or .[0] == "server") | .[1]][0] // "default"' "$dplan" 2> /dev/null)
     file=$state_dir/$workplace/values.json
+    if [[ -e $config/.env || -L $config/.env ]]; then
+      if site_env_json "$config/.env" > /dev/null; then say "ok      runtime defaults in $config/.env"; else bad=1; fi
+    fi
     if [[ ! -e $file && ! -L $file ]]; then
       say "absent  the run-time file $file: needed only by a seat that expects a value"
     else
@@ -6379,7 +6426,7 @@ seats_report() {
     key=$(jq -c '.seat' <<< "$entry")
     names=$(jq -c '[.expects[].name]' <<< "$entry")
     fields=()
-    [[ -n $file ]] && mapfile -d '' -t fields < <(value_places "$file" "$key" "$names" false)
+    mapfile -d '' -t fields < <(value_places "$file" "$key" "$names" false)
     parts=()
     for name in $(jq -r '.[]' <<< "$names"); do
       line="$name missing"

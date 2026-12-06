@@ -5585,6 +5585,28 @@ t_values() {
     bash -c 'grep -qF "the seat Orchard Grower (orchard/barn/grower) expects the value WPT_ORCHARD, and $2 gives it at none of its places: the seat, its room, its office, the workplace" "$1" && grep -qF "the seat Orchard Picker (orchard/barn/picker) expects the value WPT_ORCHARD" "$1"' _ "$scratch/out" "$values"
   check "[C49] and starts nothing" bash -c '[[ ! -e $1 ]]' _ "$run"
   check "[C49] no server" no_server
+  # Fill just the missing name from the site's .env, leaving a shadowed name and an unused key.
+  local env_token='literal $(false) $HOME `false` # = test'
+  printf 'WPT_ORCHARD="%s"\nWPT_TOKEN=shadowed\nUNUSED_KEY=private-unrequested-fixture\n' "$env_token" > "$clone/.env"
+  chmod 0600 -- "$clone/.env"
+  check "site defaults supply the missing office value" exit_is 0 wp up
+  check "grower ran with the literal default" wait_for_probe "Orchard Grower" grower
+  check "the site value was passed byte-for-byte" grep -qxF "secret WPT_ORCHARD: sha256 $(printf %s "$env_token" | sha256sum | cut -d' ' -f1)" "$root/orchard/almanac/grower"
+  check "a scoped runtime value wins" grep -qxF "secret WPT_TOKEN: sha256 $(printf %s 'the workplace token' | sha256sum | cut -d' ' -f1)" "$root/orchard/almanac/grower"
+  check "the unrequested name did not reach the seat environment" bash -c '! grep -q UNUSED_KEY "$1"' _ "$root/harbor/berth/keeper"
+  check "a secret was not serialized in PLAN or BUILD" bash -c '! grep -rF -- "$1" "$2" "$3" 2>/dev/null' _ "$env_token" "$clone/PLAN" "$clone/BUILD"
+  check "stop the fixture before changing defaults" exit_is 0 wp down
+  mv -- "$values" "$scratch/saved-values.json"
+  printf '%s\n' 'WPT_DOCK=dock' >> "$clone/.env"
+  check "site defaults can stand alone" exit_is 0 wp up
+  check "stop the fixture" exit_is 0 wp down
+  chmod 0644 -- "$clone/.env"
+  check "readable site credentials refuse startup" exit_is 1 wp up
+  chmod 0600 -- "$clone/.env"
+  printf 'WPT_TOKEN=second\n' >> "$clone/.env"
+  check "duplicate assignments refuse startup" exit_is 1 wp up
+  rm -- "$clone/.env"
+  mv -- "$scratch/saved-values.json" "$values"
   jq '.offices = {orchard: {WPT_ORCHARD: "the orchard value"}}' "$values" > "$scratch/v" && cp -- "$scratch/v" "$values"
   chmod 0644 -- "$values"
   check "[C49] a run-time file that others can read refuses up" exit_is 1 wp up

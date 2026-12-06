@@ -194,6 +194,32 @@ class HarnessSelection(unittest.TestCase):
         self.start("charlie").write_text("harness : notebook\n")
         self.assertEqual(self.plan()["charlie"], ["/usr/bin/true"])
 
+    def test_api_modes_require_only_the_declared_provider(self):
+        for layer in ("Access", "Runtime"):
+            shutil.copyfile(
+                REPO / f"layers/{layer}.typify", self.config / f"layers/{layer}.typify"
+            )
+        layers = ["Structure", "Access", "Agents", "Host", "Runtime"]
+        (self.config / "workplace.json").write_text(
+            json.dumps({"layers": [f"layers/{layer}.typify" for layer in layers]})
+        )
+        (self.programs / "WORKPLACE.typify").write_text("view : / = read-only\n")
+        modes = {
+            "alpha": ("claude-api", "ANTHROPIC_API_KEY"),
+            "bravo": ("codex-api", "OPENAI_API_KEY"),
+            "charlie": ("agy-api", "GEMINI_API_KEY"),
+        }
+        for seat, (mode, _) in modes.items():
+            (self.start(seat).parent.parent / "RUNTIME.typify").write_text(
+                f"auth : {mode}\n"
+            )
+        self.plan()
+        seats = json.loads((self.config / "PLAN/view.json").read_text())["seats"]
+        for seat in seats:
+            key = seat["seat"][-1]
+            names = [entry["name"] for entry in seat.get("expects", [])]
+            self.assertEqual(names, [modes[key][1]] if key in modes else [])
+
     def test_direct_command_needs_no_catalog(self):
         self.catalog.unlink()
         for name in SEATS:

@@ -61,4 +61,10 @@ effect : expect = state
 ensure : expect : seat-declared = (bound panes <office-key> <room-key> <seat-key>)
 form : expect : <variable>
 does : expect <office-key> <room-key> <seat-key> seat <variable>
+form : auth : claude-api
+does : expect <office-key> <room-key> <seat-key> seat ANTHROPIC_API_KEY
+form : auth : codex-api
+does : expect <office-key> <room-key> <seat-key> seat OPENAI_API_KEY
+form : auth : agy-api
+does : expect <office-key> <room-key> <seat-key> seat GEMINI_API_KEY
 end!

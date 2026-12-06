@@ -21,6 +21,27 @@ The seed is an executable path, joined against the workplace root, that build ca
 
 The frame refuses differing home declarations for one kind, differing seeds for one kind and differing home-variable declarations for one kind/name, naming both origins; equal declarations count once with their origins. A home-variable or seed without a home refuses. An additional variable or expected name cannot take the kind's primary home variable. No home, additional variable or expected name may take a name reserved by the binding's fixed part: currently GNUPGHOME and SSH_AUTH_SOCK. HOME is only passed through by the binding and may be chosen as a kind's home variable. These are frame checks, not a ban built into Typify's identifier class.
 
-Expected names accumulate from workplace, office, room and seat. A narrower different name cannot erase a wider requirement. Equal declarations coalesce and retain all origins. For each required name, up/exec chooses the runtime file's value from the narrowest scope giving it. A value is nonempty single-line text, passed through the environment; names not expected by that seat are not exported. A missing name refuses that seat's start, naming the missing name. An empty or multiline entry anywhere in the runtime file refuses the whole file for every seat expecting a value, including seats that do not request the bad entry. Caller-provided names such as HOME and PATH cannot be expected. An expected value requires a seat view, so a plan with expectations and no view is refused. Values never occur in source, a plan, a record or a printed call. Changing them needs neither a plan nor a build.
+Expected names accumulate from workplace, office, room and seat. A narrower different name cannot erase a wider requirement. Equal declarations coalesce and retain all origins. For each required name, up/exec chooses the runtime file's value from the narrowest scope giving it, then checks the site's optional `.env` default. A value is nonempty single-line text, passed through the environment; names not expected by that seat are not exported. A missing name refuses that seat's start, naming the missing name. An empty or multiline entry anywhere in the runtime file refuses the whole file for every seat expecting a value, including seats that do not request the bad entry. Caller-provided names such as HOME and PATH cannot be expected. An expected value requires a seat view, so a plan with expectations and no view is refused. Values never occur in source, a plan, a record or a printed call. Changing them needs neither a plan nor a build.
 
 Definition5.5's value classes and command-word insertion remain open; this lane implements neither. Real credentials, account-token sharing, program login/updates, transcript migration, model tools and agents are not validated by these declarations. Native success also does not prove home isolation, persistence, scratch cleanup, seed execution or runtime secret delivery; those require independent frame and pane measurements. A home needs to work for a seat with no Identity key, without granting an unwanted key to open the state-directory mask.
+
+## Site defaults and API credentials
+
+Place an optional `.env` next to `workplace.json`, in the site configuration directory that contains `BUILD/`. Foundation calls this directory `config/`. Create the file with owner-only permissions:
+
+```sh
+(umask 077 && touch "$WORKPLACE_CONFIG/.env")
+chmod 600 "$WORKPLACE_CONFIG/.env"
+```
+
+Use one literal `NAME=value` per line. Blank lines and lines beginning with `#` are ignored. Matching single or double quotes can enclose a value. Interior spaces, `$`, backticks and `#` are literal. Duplicate names and malformed lines are refused. The per-seat, room, office and workplace entries of the private `values.json` take precedence, in that order. The site `.env` supplies the last default. Only declared names enter a seat's environment. Keep this file and the comms archive out of version control. An unenforced floor runs with the operator's ordinary filesystem access.
+
+For API-key authentication, add one of these lines to the consuming seat's `RUNTIME.typify`, under its `SEAT[...]/` directory. Include the Runtime layer and give the seat a view. A single seat declaration makes its key required at startup for that floor. A terminal, local model or seat using an existing CLI sign-in needs no provider credential declaration.
+
+| Seat declaration    | Required variable   |
+| ------------------- | ------------------- |
+| `auth : claude-api` | `ANTHROPIC_API_KEY` |
+| `auth : codex-api`  | `OPENAI_API_KEY`    |
+| `auth : agy-api`    | `GEMINI_API_KEY`    |
+
+These declarations deliver credentials to the selected program. Select API authentication in that program as well. For example, Antigravity requires `"modelProvider": "gemini"` in its settings. Keep credentials out of launch arguments, ordinary `ENVIRONMENT.typify` assignments and build inputs. [Antigravity authentication](https://antigravity.google/docs/install/) · [Codex authentication](https://developers.openai.com/codex/auth/) · [Claude Code authentication](https://code.claude.com/docs/en/authentication)

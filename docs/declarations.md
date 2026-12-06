@@ -14,22 +14,19 @@ Sites using the Foundation structure can [import a reusable office](offices.md).
 
 ## Choose a seat's harness
 
-A **harness** is the program that runs a model's turns in a seat. A site can name its launch command once and select that name in several seats. The reference Host layer offers two example names, `local-base` and `coding`. Supply the executable and arguments for each name you use in `programs/HARNESSES.typify`. These example paths belong to the site:
-
-```typify
-local-base : ["tools/run-local-model", "--interactive"]
-coding : ["tools/run-coding-assistant"]
-```
-
-A seat with a named `agent` in `DIRECTORIES.typify` can put one line in `run/START.typify`:
+A **harness** runs model turns and can run on its own. Its **seat adapter** connects that program to a Workplace seat. The reference `Start` declaration (version 2) gives an ordinary `agent : none` seat a direct command, such as `command : ["/bin/sh"]`. A named agent chooses an adapter in its `run/START.typify`:
 
 ```typify
 harness : local-base
 ```
 
-Two seats of one kind can choose different harnesses. Seats of different kinds can use the same harness. An ordinary terminal uses `command : ["/bin/sh"]`. A direct command works for any seat and needs no harness catalog. Typify checks that each seat has exactly one start and that the selected name has one command. The first directory in the seat's `DIRECTORIES.typify` supplies the working directory. Arguments are separate JSON strings, including strings with spaces. Program paths follow the [ordinary command path rules](path-slots.md).
+The site's `programs/HARNESSES.typify` supplies the absolute path to the adapter executable, the API marker, and separate literal arguments. For example, with the raw harness installed at the path shown:
 
-To add a name, copy a unary constructor, its form and count in the site's `Harnesses` declaration, then copy its matching selector form in `Start` and point it at that constructor. Both are in the [Host layer](../layers/Host.typify). Fill in the command in `HARNESSES.typify`. The reader resolves these declarations to the existing five-argument `start` operation at plan time. Kind still controls the program home and kind-specific notice policy. A site that needs different vendor state or notification behavior must supply those separately.
+```typify
+local-base : ["/opt/base-model-harness/bin/workplace-adapt-raw", "--workplace-seat-v1", "--endpoint", "http://127.0.0.1:8080", "--max-tokens", "64"]
+```
+
+The executable's JSON descriptor lives beside it. The selected key, descriptor and invocation must agree. Each seat has exactly one start and runs in its first declared directory. Two seats of one kind can choose different harnesses, and two kinds can share an adapter. Kind-specific homes and runtime values are declared separately. Existing deployments that pin their own earlier declarations keep their launch syntax. [Write a seat adapter](handbook/Write-a-seat-adapter.md) · [Host declarations](../layers/Host.typify)
 
 `tests/fixtures/reader-workplace/` preserves the historical absolute-path reference, its four archived layers and generated PLAN/. Its raw-path reader plan is 63418a5f… and its independently compared 78-row view is cd4e82c6…, written by the frame at f4ea33f.
 

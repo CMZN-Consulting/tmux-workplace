@@ -6422,6 +6422,7 @@ seats_report() {
   else
     file=""
   fi
+  site_env_json > /dev/null || bad=1
   while IFS= read -r entry; do
     key=$(jq -c '.seat' <<< "$entry")
     names=$(jq -c '[.expects[].name]' <<< "$entry")

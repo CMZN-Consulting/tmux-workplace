@@ -3197,7 +3197,7 @@ start_carrier() {
     local -a environment=(--setenv=WORKPLACE_ROOT="$WORKPLACE_ROOT" --setenv=WORKPLACE_CONFIG="$WORKPLACE_CONFIG" --setenv=PATH="$PATH")
     [[ -n ${HOME-} ]] && environment+=(--setenv=HOME="$HOME")
     [[ -n ${XDG_STATE_HOME-} ]] && environment+=(--setenv=XDG_STATE_HOME="$XDG_STATE_HOME")
-    if ! systemd-run --user --quiet --collect --unit="$unit" -p WorkingDirectory=/ -p NoNewPrivileges=yes -p KillMode=mixed -p SyslogIdentifier=workplace-carrier "${environment[@]}" \
+    if ! systemd-run --user --quiet --collect --unit="$unit" -p WorkingDirectory=/ -p NoNewPrivileges=yes -p IgnoreSIGPIPE=no -p KillMode=mixed -p SyslogIdentifier=workplace-carrier "${environment[@]}" \
       -- "$setpriv_program" --no-new-privs "$BASH" "$build_dir/bin/workplace" carry ${run_floor:+"$run_floor"} > "$run_dir/carrier.log" 2>&1 6>&-; then
       warn "the user manager did not start the carrier's unit $unit: $(tail -n 1 "$run_dir/carrier.log")"
       return 1
@@ -6373,6 +6373,12 @@ shift
 # generation-run is the process in which up and restart do their work under the generations lock (C117).
 case $command in
   plan | build | unbuild | restart | up | generation-run | down)
+    # A non-interactive Bash cannot catch PIPE if its parent ignored it. Start
+    # once with its default disposition so the handler stays local to the frame.
+    if [[ $(trap -p PIPE) == "trap -- '' SIGPIPE" ]]; then
+      caller_locale
+      exec env --default-signal=PIPE "$BASH" "${BASH_SOURCE[0]}" "$command" "$@"
+    fi
     outlive_closed_output=1
     trap : PIPE
     ;;

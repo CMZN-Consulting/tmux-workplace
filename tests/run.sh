@@ -7830,7 +7830,7 @@ t_a_floor_with_its_reader_gone() {
   s=$(state_of)
   for way in exit_is reader_takes_a_line reader_gone; do
     if [[ $way == exit_is ]]; then
-      check "[C134] up deck, its output read" exit_is 0 wp up deck
+      check "[C134] up deck, its output read and its caller ignoring SIGPIPE" exit_is 0 env --ignore-signal=PIPE "$BASH" "$loop" up deck
     else
       "$way" wp up deck
       check "[C134] up deck with $way exits 0, as it does with its output read (it exited $closed_status)" test "$closed_status" = 0

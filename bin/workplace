@@ -2285,7 +2285,7 @@ generation_plan_conf() {
 
 generation_frame_matches() {
   local file source
-  for file in "${frame_files[@]}" seat-page.md; do
+  for file in "${frame_files[@]}" LICENSE NOTICE seat-page.md; do
     [[ $file != seat-page.md || -f $build_dir/$file ]] || continue
     source=$tool/$file
     [[ $file != binding.json ]] || source=$tool/host/binding.json

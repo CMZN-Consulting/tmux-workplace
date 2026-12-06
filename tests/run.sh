@@ -2476,7 +2476,9 @@ t_floors() {
   g=$(top_gen)
   floors_named=$(jq -r --arg g "$g" '[.programs[].plan[] | (if type == "object" then .term else . end) | select(.[0] == "floor") | "floors/\(.[1])/\($g)/MANIFEST"] | join(" ")' "$clone/PLAN/plan.json")
   check "[C5] 5.160 point 2: the top names the frame, one shared generation and one generation for each floor, in the order of the floor terms, and nothing else" \
-    test "$(sed 's/^[0-9a-f]\{64\}  //' "$clone/BUILD/MANIFEST" | tr '\n' ' ')" = "binding.json bin/workplace libexec/resolve.jq libexec/check.jq libexec/table.jq libexec/fold.jq libexec/generations.jq libexec/alias-access.jq libexec/floor-runtime.bash libexec/seat-adapters.py share/floor-set-enforced.conf share/floor-set-unenforced.conf shared/$g/MANIFEST $floors_named "
+    test "$(sed 's/^[0-9a-f]\{64\}  //' "$clone/BUILD/MANIFEST" | tr '\n' ' ')" = "binding.json bin/workplace libexec/resolve.jq libexec/check.jq libexec/table.jq libexec/fold.jq libexec/generations.jq libexec/alias-access.jq libexec/floor-runtime.bash libexec/seat-adapters.py share/floor-set-enforced.conf share/floor-set-unenforced.conf LICENSE NOTICE shared/$g/MANIFEST $floors_named "
+  check "[C5] the floor build carries the frame license" cmp -s "$tool/LICENSE" "$clone/BUILD/LICENSE"
+  check "[C5] the floor build carries the frame attribution" cmp -s "$tool/NOTICE" "$clone/BUILD/NOTICE"
   check "[C2] 5.160 point 2: the plan's copies stand in the shared generation, PLAN's plan byte for byte, and no plan, view, mail, keys, homes or records stands beside the top" \
     bash -c 'cmp -s "$1/PLAN/plan.json" "$1/BUILD/shared/$2/plan.json" && [[ -f $1/BUILD/shared/$2/plan-view.json && -f $1/BUILD/shared/$2/plan-manifest.json ]] \
       && ! ls -- "$1/BUILD" | grep -qxE "(plan|plan-view|plan-manifest|plan-facts|mail|keys|homes|records)[.]json"' _ "$clone" "$g"
@@ -6249,6 +6251,11 @@ t_comms_archive_floor_rebuild() {
   statements_plan "$floors_terms | $comms_terms"
   check "mail on a named floor plans" exit_is 0 wplan
   check "the initial whole build creates the archive" exit_is 0 wp build
+  local changed_frame=$scratch/changed-frame
+  mkdir -- "$changed_frame" && cp -R -- "$tool/bin" "$tool/libexec" "$tool/host" "$tool/share" "$tool/LICENSE" "$tool/NOTICE" "$changed_frame/" || return 1
+  printf '%s\n' 'Additional attribution for this test.' >> "$changed_frame/NOTICE"
+  check "a changed frame notice requires a whole build" exit_is 1 "$BASH" "$changed_frame/bin/workplace" build lodge
+  check "the floor builder identifies the changed notice" said "the frame's NOTICE differs from the tool's copy"
   check "the floor publisher takes the registered archive lock" exit_is 0 wp build lodge
   check "the newly published mail map reopens the initial archive" \
     test "$(jq -r '.store' "$clone/BUILD/shared/$(top_gen)/mail.json")" = "$clone/comms"

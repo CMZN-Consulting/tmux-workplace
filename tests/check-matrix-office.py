@@ -59,16 +59,28 @@ def verify(method, foundation, seats):
         )
         tree = assembled / "tree"
         layers = [Path("config") / name for name in doc["layers"]]
-        programs = [
-            Path("config") / p.relative_to(tree)
-            for p in (tree / "programs").rglob("*.typify")
-        ]
-        original = {p: (root / p).read_bytes() for p in layers}
-        original.update(
-            {p: (tree / p.relative_to("config")).read_bytes() for p in programs}
-        )
+        programs = {
+            path.relative_to(root): path.relative_to(root)
+            for path in (config / "programs").rglob("*.typify")
+        }
+        fragment = imported / "STRUCTURE.typify"
+        for path in imported.rglob("*.typify"):
+            if path != fragment:
+                assembled_path = Path("config/programs") / path.relative_to(imported)
+                programs[assembled_path] = path.relative_to(root)
+        fragment = fragment.relative_to(root)
+        original = {
+            path: (root / path).read_bytes()
+            for path in [*layers, *programs.values(), fragment]
+        }
         formatted = site_format.site_outputs(
-            tree, formatter, reader, layers, programs, original
+            tree,
+            formatter,
+            reader,
+            layers,
+            programs,
+            [(fragment, "foundation")],
+            original,
         )
         changes = [str(p) for p in formatted if formatted[p] != original[p]]
         if changes:

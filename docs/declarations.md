@@ -14,7 +14,7 @@ Sites using the Foundation structure can [import a reusable office](offices.md).
 
 ## Choose a seat's harness
 
-A **harness** runs model turns and can run on its own. Its **seat adapter** connects that program to a Workplace seat. The reference `Start` declaration (version 2) gives an ordinary `agent : none` seat a direct command, such as `command : ["/bin/sh"]`. A named agent chooses an adapter in its `run/START.typify`:
+A **harness** runs model turns and can run on its own. Its **seat adapter** connects that program to a Workplace seat. The reference `Start` declaration (version 3) gives an ordinary `agent : none` seat a direct command, such as `command : ["/bin/sh"]`. A named agent chooses an adapter in its `run/START.typify`:
 
 ```typify
 harness : local-base

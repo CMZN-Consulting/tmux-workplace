@@ -9,8 +9,8 @@ repo=$(cd -P -- "$fixture/../../.." && pwd -P)
 destination=$1
 bash "$fixture/../logs-workplace/prepare.sh" "$destination"
 cp -- "$fixture/workplace.json" "$destination/workplace.json"
-# The inherited source uses the historical base layers. W4 uses the current ones.
-for layer in Structure Access Agents Host Identity SSH; do
+# W4 keeps the inherited Host launch contract for its direct-command fixture seats.
+for layer in Structure Access Agents Identity SSH; do
   cp -- "$repo/layers/$layer.typify" "$destination/layers/"
 done
 cp -R -- "$fixture/programs/." "$destination/programs/"

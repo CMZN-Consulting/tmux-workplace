@@ -54,7 +54,7 @@ count : coding = 0..1
 end!
 
 declare : Start
-version : 1
+version : 2
 file : programs/OFFICE[<office-key>]/ROOM[<room-key>]/SEAT[<seat-key>]/run/START.typify
 required!
 is : workplace-path = canonical-path | relative-path | "."
@@ -66,14 +66,18 @@ cell : panes = shadow
 primitive : start : office-key room-key seat-key workplace-path argv
 effect : start = external
 stage : start = 50
-term : launch : text argv
-rule : launch <k> <arguments> -> start <office-key> <room-key> <seat-key> (context Directories.directory) <arguments>
+cell : seat-adapters = shadow
+primitive : record-launch : office-key room-key seat-key text argv
+writes : record-launch : seat-adapters = put 3
+effect : record-launch = state
+term : launch : text text argv
+rule : launch <kind> <adapter> <arguments> -> record-launch <office-key> <room-key> <seat-key> <adapter> <arguments> ; start <office-key> <room-key> <seat-key> (context Directories.directory) <arguments>
 form : command : <argv>
-does : launch none <argv>
+does : launch (context Directories.select-none) none <argv>
 form : harness : local-base
-does : launch (context Directories.select-kind) (context Harnesses.local-base)
+does : launch (context Directories.select-kind) local-base (context Harnesses.local-base)
 form : harness : coding
-does : launch (context Directories.select-kind) (context Harnesses.coding)
+does : launch (context Directories.select-kind) coding (context Harnesses.coding)
 count : launch = 1
 ensure : start : seat-declared = (bound panes <office-key> <room-key> <seat-key>)
 end!

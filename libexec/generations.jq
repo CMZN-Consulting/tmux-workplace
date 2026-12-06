@@ -14,6 +14,7 @@ def generation_slices:
   .binding as $binding
   | .view as $view
   | .conf as $conf
+  | (.adapters // []) as $adapters
   | .plan as $plan
   | .root as $root
   | $plan
@@ -46,14 +47,16 @@ def generation_slices:
         | [$names[] | select(.floor==$f) | .name] as $local_names
         | [$view.seats[]? | select(.floor==$f)] as $own_seats
         | [$own_seats[].ssh.granted[]?.name] as $grants
-        | {key:$f,value:{floor:$floor,conf:($conf[$f] // null),
+        | {key:$f,value:({floor:$floor,conf:($conf[$f] // null),
              terms:[$terms[] | select((.term|term_floor($binding;$ix))==$f) | .term | generation_term($binding)],
              seats:[$own_seats[] | . + {name:$by_key[.seat|tojson]}
                     | if .reach==null then . else .reach |= map_values(map(select(. as $n | $local_names|index($n)!=null))) end],
              rows:[table_rows($plan;$view;$binding.tables.view)[] | select(generation_floor_of($ix;.key[0])==$f)],
              environment:[$plan.state[$binding.tables.environment.cell][]?
                           | select(generation_floor_of($ix;.key[0])==$f)],
-             ssh:[$view.ssh.keys[]? | select(.name as $name | $grants | index($name)!=null)]}}] | from_entries)
+             ssh:[$view.ssh.keys[]? | select(.name as $name | $grants | index($name)!=null)]}
+             + ([$adapters[] | select(generation_floor_of($ix;.seat[0])==$f)] as $own
+                | if ($own|length)>0 then {adapters:$own} else {} end))}] | from_entries)
     }
   | generation_semantic;
 

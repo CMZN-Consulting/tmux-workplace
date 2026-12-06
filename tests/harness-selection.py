@@ -19,7 +19,6 @@ SEATS = {
 }
 BASE = ["/usr/bin/printf", "%s", "literal with spaces; $HOME"]
 CODING = ["/usr/bin/printf", "%s", "another adapter"]
-CATALOG = f"local-base : {json.dumps(BASE)}\ncoding : {json.dumps(CODING)}\n"
 
 
 class HarnessSelection(unittest.TestCase):
@@ -55,7 +54,10 @@ class HarnessSelection(unittest.TestCase):
         )
         (self.programs / "KINDS.typify").write_text("kind : reviewer\nkind : author\n")
         self.catalog = self.programs / "HARNESSES.typify"
-        self.catalog.write_text(CATALOG)
+        self.base = self.adapter("local-base", BASE)
+        self.coding = self.adapter("coding", CODING)
+        self.catalog_text = f"local-base : {json.dumps(self.base)}\ncoding : {json.dumps(self.coding)}\n"
+        self.catalog.write_text(self.catalog_text)
         for name, (kind, selection) in SEATS.items():
             run = self.start(name).parent
             run.mkdir(parents=True)
@@ -63,6 +65,31 @@ class HarnessSelection(unittest.TestCase):
                 f"agent : {kind}\ndirectory : work\n"
             )
             self.start(name).write_text(selection + "\n")
+
+    def adapter(self, name, arguments):
+        executable = self.root / f"{name} adapter"
+        executable.write_text(
+            '#!/bin/sh\ntest "$1" = --workplace-seat-v1 || exit 2\nshift\nexec "$@"\n'
+        )
+        executable.chmod(0o755)
+        self.descriptor(executable).write_text(
+            json.dumps(
+                {
+                    "api": 1,
+                    "harness": name,
+                    "capabilities": {
+                        "mail": "manual",
+                        "readiness": "process",
+                        "approvals": "none",
+                    },
+                }
+            )
+        )
+        return [str(executable), "--workplace-seat-v1", *arguments]
+
+    @staticmethod
+    def descriptor(executable):
+        return Path(str(executable) + ".json")
 
     def start(self, name):
         return self.programs / f"OFFICE[local]/ROOM[lab]/SEAT[{name}]/run/START.typify"
@@ -100,14 +127,19 @@ class HarnessSelection(unittest.TestCase):
     def test_role_and_harness_are_independent(self):
         self.assertEqual(
             self.plan(),
-            {"alpha": BASE, "bravo": CODING, "charlie": BASE, "shell": ["/bin/sh"]},
+            {
+                "alpha": self.base,
+                "bravo": self.coding,
+                "charlie": self.base,
+                "shell": ["/bin/sh"],
+            },
         )
 
     def test_panes_run_their_selected_commands(self):
         local = ["/usr/bin/sleep", "180"]
         coding = ["/usr/bin/sleep", "181"]
         self.catalog.write_text(
-            f"local-base : {json.dumps(local)}\ncoding : {json.dumps(coding)}\n"
+            f"local-base : {json.dumps(self.base[:2] + local)}\ncoding : {json.dumps(self.coding[:2] + coding)}\n"
         )
         expected = {
             "alpha": local,
@@ -115,7 +147,7 @@ class HarnessSelection(unittest.TestCase):
             "charlie": local,
             "shell": ["/bin/sh"],
         }
-        self.assertEqual(self.plan(), expected)
+        self.plan()
         self.workplace("build")
         run = self.config / "BUILD/RUN"
 
@@ -185,14 +217,17 @@ class HarnessSelection(unittest.TestCase):
             .replace(
                 "count : launch = 1",
                 "form : harness : notebook\n"
-                "does : launch (context Directories.select-kind) (context Harnesses.notebook)\n"
+                "does : launch (context Directories.select-kind) notebook (context Harnesses.notebook)\n"
                 "count : launch = 1",
             )
         )
         host.write_text(source)
-        self.catalog.write_text(CATALOG + 'notebook : ["/usr/bin/true"]\n')
+        notebook = self.adapter("notebook", ["/usr/bin/true"])
+        self.catalog.write_text(
+            self.catalog_text + f"notebook : {json.dumps(notebook)}\n"
+        )
         self.start("charlie").write_text("harness : notebook\n")
-        self.assertEqual(self.plan()["charlie"], ["/usr/bin/true"])
+        self.assertEqual(self.plan()["charlie"], notebook)
 
     def test_api_modes_require_only_the_declared_provider(self):
         for layer in ("Access", "Runtime"):
@@ -223,6 +258,9 @@ class HarnessSelection(unittest.TestCase):
     def test_direct_command_needs_no_catalog(self):
         self.catalog.unlink()
         for name in SEATS:
+            (self.start(name).parent.parent / "DIRECTORIES.typify").write_text(
+                "agent : none\ndirectory : work\n"
+            )
             self.start(name).write_text('command : ["/bin/sh"]\n')
         self.assertEqual(self.plan(), {name: ["/bin/sh"] for name in SEATS})
 
@@ -230,8 +268,71 @@ class HarnessSelection(unittest.TestCase):
         self.start("shell").write_text("harness : local-base\n")
         self.plan(refused="E_CONTEXT")
 
+    def test_named_seat_cannot_bypass_adapter(self):
+        self.start("alpha").write_text('command : ["/bin/sh"]\n')
+        self.plan(refused="E_CONTEXT")
+
+    def test_plan_refuses_bare_launch_and_retains_prior_plan(self):
+        self.plan()
+        manifest = self.config / "PLAN/manifest.json"
+        previous = manifest.read_bytes()
+        self.catalog.write_text(
+            self.catalog_text.replace('"--workplace-seat-v1"', '"--wrong"')
+        )
+        self.plan(refused="--workplace-seat-v1")
+        self.assertEqual(previous, manifest.read_bytes())
+
+    def test_missing_and_broken_adapter(self):
+        path = Path(self.base[0])
+        desc = self.descriptor(path)
+        original = json.loads(desc.read_bytes())
+        for patch, reason in [
+            ({"api": 2}, "integer api 1"),
+            ({"api": True}, "integer api 1"),
+            ({"harness": "other"}, "must name harness"),
+            ({"capabilities": {"mail": "native", "readiness": "process"}}, "approvals"),
+        ]:
+            with self.subTest(patch=patch):
+                desc.write_text(json.dumps({**original, **patch}))
+                self.plan(refused=reason)
+        desc.unlink()
+        self.plan(refused="missing adapter descriptor")
+        path.chmod(0o644)
+        self.plan(refused="missing or not executable")
+        path.unlink()
+        self.plan(refused="missing or not executable")
+
+    def test_site_preflight_projects_destination_dependencies_without_opening_them(self):
+        Path(self.base[0]).unlink()
+        programs = json.loads(self.workplace("plan", "--site-requirements").stdout)["programs"]
+        for program in ("python3", self.base[0], self.coding[0]):
+            self.assertIn(program, programs)
+
+    def test_build_rechecks_edited_or_removed_package(self):
+        self.plan()
+        path = Path(self.base[0])
+        path.write_text(path.read_text() + "# upgrade\n")
+        result = self.workplace("build", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("adapter has changed since plan", result.stderr)
+        path.unlink()
+        result = self.workplace("build", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing or not executable", result.stderr)
+        self.assertFalse((self.config / "BUILD").exists())
+
+    def test_up_rechecks_descriptor_before_creating_a_pane(self):
+        self.plan()
+        self.workplace("build")
+        path = self.descriptor(self.base[0])
+        path.write_text(path.read_text() + "\n")
+        result = self.workplace("up", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("adapter has changed since plan", result.stderr)
+        self.assertFalse((self.config / "BUILD/RUN").exists())
+
     def test_used_name_requires_a_configured_command(self):
-        self.catalog.write_text(f"coding : {json.dumps(CODING)}\n")
+        self.catalog.write_text(f"coding : {json.dumps(self.coding)}\n")
         self.plan(refused="E_CONTEXT")
 
     def test_unknown_name_is_refused(self):
@@ -239,11 +340,13 @@ class HarnessSelection(unittest.TestCase):
         self.plan(refused="E_FORM_NONE")
 
     def test_duplicate_mapping_is_refused(self):
-        self.catalog.write_text(CATALOG + f"coding : {json.dumps(BASE)}\n")
+        self.catalog.write_text(
+            self.catalog_text + f"coding : {json.dumps(self.base)}\n"
+        )
         self.plan(refused="E_PROGRAM_COUNT")
 
     def test_each_seat_chooses_one_start(self):
-        for source in ("", 'harness : coding\ncommand : ["/bin/sh"]\n'):
+        for source in ("", "harness : coding\nharness : local-base\n"):
             with self.subTest(source=source):
                 self.start("alpha").write_text(source)
                 self.plan(refused="E_PROGRAM_COUNT")

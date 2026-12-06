@@ -484,8 +484,15 @@ t_program_floors() {
   mv -- "$bin/jq.off" "$bin/jq"
   check "[C6] an older jq is refused with exit 2" exit_is 2 env PATH="$bin:$PATH" "$BASH" "$loop" status
   check "[C6] the refusal names both versions" said "jq 1.6 found; 1.7 or later is needed"
-  check "[C6] the bash floor is in the source (no older bash is installed to run it)" \
-    grep -qF '(( BASH_VERSINFO[0] < 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 2) ))' "$loop"
+  # Bash makes BASH_VERSINFO read-only. Substitute its two inputs in a fixture
+  # copy so all three cases exercise the launcher's version check.
+  local fixture=$scratch/bash-version/bin/workplace
+  mkdir -p -- "${fixture%/*}"
+  ln -s -- "$tool/libexec" "$scratch/bash-version/libexec"
+  sed -e 's/BASH_VERSINFO\[0\]/fixture_major/g' -e 's/BASH_VERSINFO\[1\]/fixture_minor/g' "$loop" > "$fixture"
+  check "[C6] bash 4.4 is refused" exit_is 2 env fixture_major=4 fixture_minor=4 "$BASH" "$fixture" --help
+  check "[C6] bash 5.1 is refused" exit_is 2 env fixture_major=5 fixture_minor=1 "$BASH" "$fixture" --help
+  check "[C6] bash 5.2 is accepted" exit_is 0 env fixture_major=5 fixture_minor=2 "$BASH" "$fixture" --help
   check "[C6] nothing was started" no_server
 }
 

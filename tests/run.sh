@@ -2632,7 +2632,7 @@ t_floors_assembly() {
   check "[C1] a root whose name ends in a newline is taken with it, and refused for its control character, not read as another directory" \
     said "workplace: the root, the name or the configuration's path holds a control character"
   rm -rf -- "$scratch/rt"$'\n'
-  mkdir -p -- "$scratch/wp"$'\n' && cp -R -- "$tool/bin" "$tool/libexec" "$tool/host" "$tool/share" "$scratch/wp"$'\n'/
+  mkdir -p -- "$scratch/wp"$'\n' && cp -R -- "$tool/bin" "$tool/libexec" "$tool/host" "$tool/share" "$tool/LICENSE" "$tool/NOTICE" "$scratch/wp"$'\n'/
   env PATH="$STUB_DIR/bin:$PATH" "$BASH" "$loop" plan > "$scratch/out-a" 2>&1 && echo 0 >> "$scratch/out-a" || echo "$?" >> "$scratch/out-a"
   env PATH="$STUB_DIR/bin:$PATH" "$BASH" "$scratch/wp"$'\n'/bin/workplace plan > "$scratch/out-b" 2>&1 && echo 0 >> "$scratch/out-b" || echo "$?" >> "$scratch/out-b"
   check "[C1] a frame whose own directory ends in a newline reads its programs from there, and plans as the frame does" cmp -s "$scratch/out-a" "$scratch/out-b"
@@ -6297,6 +6297,8 @@ t_comms_store() {
   statements_plan "$comms_terms $comms_reach"
   check "plan" exit_is 0 wplan
   check "[C56] build" exit_is 0 wp build
+  check "the built runtime carries the exact license and attribution sealed in MANIFEST" \
+    bash -c 'for name in LICENSE NOTICE; do cmp -s "$1/$name" "$2/BUILD/$name" && grep -q "  $name$" "$2/BUILD/MANIFEST" || exit 1; done' _ "$tool" "$clone"
   check "[C56] makes the store" said "mail: the store $s/mail is made"
   check "[C56] and says where each seat is shown its mailbox" said "mail: 5 mailboxes in $s/mail, shown at $root/mailbox"
   check "[C56] the store: the mail's repository, one directory for each seat named by its name, with in and sent; out and answers beside it; every directory 0700, the record 0600" \
@@ -8282,7 +8284,7 @@ t_alias_access_mask_failure() {
   statements_plan
   check "mask failure: plan" exit_is 0 wplan
   mkdir -- "$scratch/mask-fault-frame"
-  cp -R -- "$tool/bin" "$tool/libexec" "$tool/host" "$tool/share" "$scratch/mask-fault-frame/"
+  cp -R -- "$tool/bin" "$tool/libexec" "$tool/host" "$tool/share" "$tool/LICENSE" "$tool/NOTICE" "$scratch/mask-fault-frame/"
   local modified
   modified=$(< "$scratch/mask-fault-frame/bin/workplace")
   printf '%s\n' "${modified/'frame_masks() {'/$'frame_masks() {\n  return 42'}" > "$scratch/mask-fault-frame/bin/workplace"

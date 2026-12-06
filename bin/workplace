@@ -2498,6 +2498,9 @@ build_whole_write() {
     "$tool/bin/workplace" "$tool/libexec/resolve.jq" "$tool/libexec/check.jq" "$tool/libexec/table.jq" "$tool/libexec/fold.jq" "$tool/libexec/generations.jq" "$tool/libexec/alias-access.jq" "$tool/libexec/floor-runtime.bash" "$tool/libexec/seat-adapters.py"
     "$tool/share/floor-set-enforced.conf" "$tool/share/floor-set-unenforced.conf")
   local -a listed=("${shared:+$shared/}plan.json" "${shared:+$shared/}plan-manifest.json" "${frame_files[@]}")
+  # These accompany the runtime wherever a site redistributes its build.
+  sources+=("$tool/LICENSE" "$tool/NOTICE")
+  listed+=(LICENSE NOTICE)
   if [[ -f $plan_dir/facts.json ]]; then
     sources+=("$plan_dir/facts.json")
     listed+=("${shared:+$shared/}plan-facts.json")
@@ -2516,6 +2519,7 @@ build_whole_write() {
       && { [[ ! -f $plan_dir/facts.json ]] || cp -- "$plan_dir/facts.json" "$copies/plan-facts.json"; } \
       && { [[ ! -f $plan_dir/view.json ]] || cp -- "$plan_dir/view.json" "$copies/plan-view.json"; } \
       && cp -- "$plan_dir/manifest.json" "$copies/plan-manifest.json" \
+      && cp -- "$tool/LICENSE" "$tool/NOTICE" "$build_dir/" \
       && cp -- "$tool/host/binding.json" "$build_dir/binding.json" \
       && cp -- "$tool/bin/workplace" "$build_dir/bin/workplace" \
       && cp -- "$tool/libexec/resolve.jq" "$tool/libexec/check.jq" "$tool/libexec/table.jq" "$tool/libexec/fold.jq" "$tool/libexec/generations.jq" "$tool/libexec/alias-access.jq" "$tool/libexec/floor-runtime.bash" "$tool/libexec/seat-adapters.py" "$build_dir/libexec/" \
@@ -2569,7 +2573,7 @@ build_whole_write() {
         || die "cannot write the floor $fk's slice" 2
     done
     local -a top=()
-    for name in "${frame_files[@]}" seat-page.md; do
+    for name in "${frame_files[@]}" LICENSE NOTICE seat-page.md; do
       [[ -f $build_dir/$name ]] && top+=("$(cd -- "$build_dir" && sha256sum -- "$name")")
     done
     for name in "$shared" "${floor_keys[@]/#/floors/}"; do
@@ -2698,7 +2702,7 @@ verify_build() {
     }
     for name in "${!want[@]}"; do
       [[ $name =~ ^(shared/[0-9]+|floors/[^/]+/[0-9]+)/MANIFEST$ ]] && continue
-      [[ " ${frame_files[*]} seat-page.md " == *" $name "* ]] \
+      [[ " ${frame_files[*]} LICENSE NOTICE seat-page.md " == *" $name "* ]] \
         || {
           warn "MANIFEST names $name, which is neither a file of the frame nor a generation's MANIFEST"; return 1
         }

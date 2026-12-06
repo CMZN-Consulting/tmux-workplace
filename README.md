@@ -329,4 +329,4 @@ The optional `bin/workplace-mail` sends one mail from a seat's mailbox, run by t
 
 ## License
 
-🏢 is licensed under the [Apache License, Version 2.0](LICENSE).
+Copyright © 2026 CMZN LTD. Tmux Workplace is distributed under the Apache License, Version 2.0, on an “AS IS” basis. Every new build includes the license and CMZN’s attribution notice alongside the runtime. Keep the applicable notices when redistributing it. [License](LICENSE) · [Notice](NOTICE)

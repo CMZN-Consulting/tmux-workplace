@@ -1,6 +1,6 @@
 # Private program homes and runtime environment names
 
-Definition5.37 pins four state-effect terms;5.42 and5.44 settle their formation and frame semantics. The accepted Typify reader remains4bb7584. No executable primitive or reader feature is added.
+The Homes and Runtime layers use four state-effect terms from definitions 5.37, 5.42 and 5.44. The Typify reader validates their declarations. The frame uses their recorded values when building homes and starting seats.
 
 | File/form                                                          | Recorded term                     | Auxiliary native cell key                 |
 | ------------------------------------------------------------------ | --------------------------------- | ----------------------------------------- |
@@ -13,7 +13,7 @@ Every file is optional. A kind must already be declared. A scoped Runtime file r
 
 The native shadow cells are bookkeeping, not the frame's decisions. There is no count guard on these forms. Every original event, including equal duplicates and conflicting values, survives in the recorded stream with its source origin. The frame must consume that stream rather than infer decisions from a coalesced cell.
 
-A kept home is identified by the kind and the seat's structural keys under5.49; a scratch home is a new filesystem for the pane lifetime. Adding or moving a pane does not transfer a kept home to another seat. Changing the kind or structural keys selects another home and leaves the old home unexposed. A kind names its home through VARIABLE, and additional variables resolve against that home.
+A kept home is keyed by kind and seat name under the floor's state directory, or the workplace state directory for a plan without floors (C46). Its path is `homes/KIND/NAME`. Moving a pane within that floor or changing its launch command preserves the home. Changing the kind selects that kind's home and leaves the old directory in place. A scratch home lasts for the pane's lifetime. The kind chooses the variable that names its home and any further variables relative to it.
 
 An ordinary environment row cannot assign a name supplied by that seat's key, home or expected runtime values. Plan and build refuse the collision and identify both origins; no accepted ordinary value is silently replaced. A name expected by another seat alone does not create a collision here. This5.49 rule replaces the first edition's precedence expectation.
 

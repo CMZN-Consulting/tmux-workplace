@@ -10,6 +10,25 @@ In `programs/WORKPLACE.typify`, declare `clearance-scale : turned` when using cl
 
 A flat kinds registry declares each name once, and a seat selects a registered kind or none. Native ensures and counts reject unknown, absent, duplicate and mixed selections. Kind shared places use ordinary view statements. A private program home is a separate declaration of the optional Homes layer, never a shared writable kind directory. The interface remains the six executable names server, session, window, pane, arrange and start. Provenance paths remain relative source addresses; they are never resource slots. The Structure body checks display-name uniqueness but does not independently reject different display names sharing a seat key; the frame retains its structural checks.
 
+## Choose a seat's harness
+
+A **harness** is the program that runs a model's turns in a seat. A site can name its launch command once and select that name in several seats. The reference Host layer offers two example names, `local-base` and `coding`. Supply the executable and arguments for each name you use in `programs/HARNESSES.typify`. These example paths belong to the site:
+
+```typify
+local-base : ["tools/run-local-model", "--interactive"]
+coding : ["tools/run-coding-assistant"]
+```
+
+A seat with a named `agent` in `DIRECTORIES.typify` can put one line in `run/START.typify`:
+
+```typify
+harness : local-base
+```
+
+Two seats of one kind can choose different harnesses. Seats of different kinds can use the same harness. An ordinary terminal uses `command : ["/bin/sh"]`. A direct command works for any seat and needs no harness catalog. Typify checks that each seat has exactly one start and that the selected name has one command. The first directory in the seat's `DIRECTORIES.typify` supplies the working directory. Arguments are separate JSON strings, including strings with spaces. Program paths follow the [ordinary command path rules](path-slots.md).
+
+To add a name, copy a unary constructor, its form and count in the site's `Harnesses` declaration, then copy its matching selector form in `Start` and point it at that constructor. Both are in the [Host layer](../layers/Host.typify). Fill in the command in `HARNESSES.typify`. The reader resolves these declarations to the existing five-argument `start` operation at plan time. Kind still controls the program home and kind-specific notice policy. A site that needs different vendor state or notification behavior must supply those separately.
+
 `tests/fixtures/reader-workplace/` preserves the historical absolute-path reference, its four archived layers and generated PLAN/. Its raw-path reader plan is 63418a5f… and its independently compared 78-row view is cd4e82c6…, written by the frame at f4ea33f.
 
 `tests/fixtures/relative-workplace/` reproduces the same historical layers and programs in absolute and relative editions. The identity, home/runtime, comms and logs fixtures below document stages of the declaration language under their recorded frame revisions. The W4 preparer applies the current layers and room policy to its inherited source.

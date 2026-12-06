@@ -284,6 +284,21 @@ form : environment : <office-key>/<room-key>/<seat-key> : <variable> = <text>
 does : set-environment <office-key> <room-key> <seat-key> <variable> <text>
 end!
 
+declare : Harnesses
+version : 1
+file : programs/HARNESSES.typify
+optional!
+is : argv = /\[.+\]/
+term : local-base : argv
+form : local-base : <argv>
+does : local-base <argv>
+count : local-base = 0..1
+term : coding : argv
+form : coding : <argv>
+does : coding <argv>
+count : coding = 0..1
+end!
+
 declare : Start
 version : 1
 file : programs/OFFICE[<office-key>]/ROOM[<room-key>]/SEAT[<seat-key>]/run/START.typify
@@ -297,8 +312,14 @@ cell : panes = shadow
 primitive : start : office-key room-key seat-key workplace-path argv
 effect : start = external
 stage : start = 50
+term : launch : text argv
+rule : launch <k> <arguments> -> start <office-key> <room-key> <seat-key> (context Directories.directory) <arguments>
 form : command : <argv>
-does : start <office-key> <room-key> <seat-key> (context Directories.directory) <argv>
-count : start = 1
+does : launch none <argv>
+form : harness : local-base
+does : launch (context Directories.select-kind) (context Harnesses.local-base)
+form : harness : coding
+does : launch (context Directories.select-kind) (context Harnesses.coding)
+count : launch = 1
 ensure : start : seat-declared = (bound panes <office-key> <room-key> <seat-key>)
 end!

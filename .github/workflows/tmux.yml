@@ -31,6 +31,12 @@ jobs:
           echo "$RUNNER_TEMP/typify-install/typify/bin" >> "$GITHUB_PATH"
       - name: Plan the W4 example and check its access table
         run: python3 tests/w4-example.py
+      - name: Preflight HQ and four disposable SSH sites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openssh-server
+          sudo mkdir -p /run/sshd
+          python3 tests/site-preflight.py
 
   compatibility:
     name: tmux ${{ matrix.version }}

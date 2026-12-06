@@ -1031,12 +1031,42 @@ held_by_nobody() {
   for path in "${found[@]}"; do say "  $path"; done
 }
 
+# Project host tool requirements from the same checker and folded view used by build.
+site_requirements() {
+  local view=$1 versions
+  plan_report "$work/plan.json" "$tool/host/binding.json" "$tool/libexec/check.jq" "$view"
+  local -a programs=(bash jq flock "${ALWAYS[@]}" "${plan_programs[@]}")
+  versions=$(jq -nc --arg tmux "$TMUX_FLOOR" --arg jq "$JQ_FLOOR" '{bash:"5.2", tmux:$tmux, jq:$jq}')
+  if jq -e 'any(.seats[]?; has("expects"))' "$view" > /dev/null; then
+    versions=$(jq -c --arg env "$ENV_FLOOR" '. + {env:$env}' <<< "$versions")
+  fi
+  if jq -e 'any(.schedule[].term; .[0] == "floor")' "$work/plan.json" > /dev/null; then
+    programs+=(timeout mktemp cat)
+  fi
+  if jq -e '.mail != null' "$view" > /dev/null; then
+    programs+=("${MAIL_PROGRAMS[@]}")
+    versions=$(jq -c --arg git "$GIT_FLOOR" '. + {git:$git}' <<< "$versions")
+  fi
+  if jq -e '.records != null' "$view" > /dev/null; then programs+=("${LOG_PROGRAMS[@]}"); fi
+  if jq -e '.records.chain == "journal"' "$view" > /dev/null; then programs+=("${JOURNAL_PROGRAMS[@]}"); fi
+  if jq -e 'any(.seats[]?; .key.state == "held")' "$view" > /dev/null; then
+    programs+=(gpg gpg-agent gpgconf setsid base64)
+    versions=$(jq -c --arg gpg "$GPG_FLOOR" '. + {gpg:$gpg}' <<< "$versions")
+  fi
+  if jq -e 'any(.seats[]?; (.ssh.granted | length) > 0)' "$view" > /dev/null; then
+    programs+=(ssh-keygen ssh-add gpg-connect-agent)
+  fi
+  json_list "${programs[@]}" | jq -c --argjson versions "$versions" '{programs:unique, minimum:$versions}'
+}
+
 cmd_plan() {
-  local name inventory=1
-  if (( $# == 1 )) && [[ $1 == --no-inventory ]]; then
+  local name inventory=1 requirements=0
+  if (( $# == 1 )) && [[ $1 == --site-requirements ]]; then
+    requirements=1
+  elif (( $# == 1 )) && [[ $1 == --no-inventory ]]; then
     inventory=0
   elif (( $# != 0 )); then
-    die "plan takes only the optional --no-inventory flag; it reads the clone at WORKPLACE_CONFIG" 2
+    die "plan takes --no-inventory or --site-requirements; it reads the clone at WORKPLACE_CONFIG" 2
   fi
   need_jq
   locate
@@ -1084,6 +1114,7 @@ cmd_plan() {
   [[ -n $folded ]] && planned_view=$work/view.json
   refuse_rows "$work/plan.json" "$planned_view" yes \
     || die "the plan shows a seat a place the frame closes, or sets in a seat's environment a name the frame gives it; PLAN/ is as it was"
+  if (( requirements )); then site_requirements "$planned_view"; return $?; fi
   local out_json
   out_json=$(for name in "${outputs[@]}"; do printf '%s\0%s\0' "$name" "$(sha_of "$work/$name")"; done \
     | jq -R -s -c 'split("\u0000")[:-1] | [range(0; length; 2) as $i | {path: .[$i], sha256: .[$i + 1]}]')
@@ -6332,6 +6363,7 @@ cmd_unbuild() {
 usage() {
   say "usage: workplace plan [--no-inventory] | build | unbuild | up | restart [SEAT ...] | exec [--print] SEAT | down | status | why SEAT PATH | record verify SEAT [DAY | unstored | gaps | signed] | record verify --requests | doctor"
   say "with floors: workplace up F | restart F [SEAT ...] | down F | status [F]"
+  say "HQ preflight: workplace build --check-sites INVENTORY"
   say "reads WORKPLACE_ROOT and WORKPLACE_CONFIG"
 }
 
@@ -6347,7 +6379,15 @@ case $command in
 esac
 case $command in
   plan) cmd_plan "$@" ;;
-  build) cmd_build "$@" ;;
+  build)
+    if [[ ${1-} == --check-sites ]]; then
+      (( $# == 2 )) || die "usage: workplace build --check-sites INVENTORY" 2
+      [[ -f $tool/libexec/site-preflight.py ]] || die "run the HQ site preflight from the frame checkout" 2
+      command -v python3 > /dev/null || die "site preflight needs Python 3.9 or later on HQ" 2
+      exec python3 "$tool/libexec/site-preflight.py" "$2"
+    fi
+    cmd_build "$@"
+    ;;
   unbuild) cmd_unbuild "$@" ;;
   restart) cmd_restart "$@" ;;
   up) cmd_up "$@" ;;

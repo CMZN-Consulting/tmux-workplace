@@ -279,8 +279,9 @@ bin/workplace unbuild
 bin/workplace doctor
 ```
 
-- `plan` assembles the clone's layers and programs, runs the reader `typify` and folds the plan's statements into each seat's view, then writes `PLAN/`. It is the only command that needs the reader.
+- `plan` assembles the clone's layers and programs, runs the reader `typify` and folds the plan's statements into each seat's view, then writes `PLAN/`. The HQ site preflight also uses the reader.
 - `build` checks `PLAN/` in the configuration's clone against its sources and against the machine, then writes `BUILD/`.
+- From the frame checkout on HQ, `build --check-sites sites.json` checks the requirements of every site in an inventory. [Check sites from HQ](docs/sites.md)
 - `up` starts a verified build and never builds. Enforced floors and configurations without floors retain no-new-privileges. An unenforced floor needs a plain caller and starts its server and seats with ordinary user privileges; its agents, carrier and record keepers retain no-new-privileges.
 - A pane's command is `workplace exec SEAT`. The same command run by hand gives a seat its view and its environment in any terminal.
 - `down` removes what `up` made and nothing else. `unbuild` then removes `BUILD` and the build's key homes, and keeps the rest of the workplace's state directory.

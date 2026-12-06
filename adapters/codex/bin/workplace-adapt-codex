@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+if [ "${1-}" != "--workplace-seat-v1" ]; then
+  echo 'workplace-adapt-codex: expected --workplace-seat-v1 as the first argument' >&2
+  exit 2
+fi
+shift
+if ! command -v codex > /dev/null 2>&1; then
+  echo 'workplace-adapt-codex: codex is missing from the seat PATH' >&2
+  exit 127
+fi
+exec codex "$@"

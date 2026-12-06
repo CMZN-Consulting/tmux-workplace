@@ -285,7 +285,7 @@ does : set-environment <office-key> <room-key> <seat-key> <variable> <text>
 end!
 
 declare : Harnesses
-version : 2
+version : 3
 file : programs/HARNESSES.typify
 optional!
 is : argv = /\[.+\]/
@@ -301,10 +301,18 @@ term : claude : argv
 form : claude : <argv>
 does : claude <argv>
 count : claude = 0..1
+term : codex : argv
+form : codex : <argv>
+does : codex <argv>
+count : codex = 0..1
+term : agy : argv
+form : agy : <argv>
+does : agy <argv>
+count : agy = 0..1
 end!
 
 declare : Start
-version : 3
+version : 4
 file : programs/OFFICE[<office-key>]/ROOM[<room-key>]/SEAT[<seat-key>]/run/START.typify
 required!
 is : workplace-path = canonical-path | relative-path | "."
@@ -340,6 +348,10 @@ form : harness : coding
 does : launch (context Directories.select-kind) coding (context Harnesses.coding)
 form : harness : claude
 does : launch (context Directories.select-kind) claude (context Harnesses.claude)
+form : harness : codex
+does : launch (context Directories.select-kind) codex (context Harnesses.codex)
+form : harness : agy
+does : launch (context Directories.select-kind) agy (context Harnesses.agy)
 count : launch = 1
 ensure : start : seat-declared = (bound panes <office-key> <room-key> <seat-key>)
 end!

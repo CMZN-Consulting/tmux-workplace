@@ -14,7 +14,7 @@ Sites using the Foundation structure can [import a reusable office](offices.md).
 
 ## Choose a seat's harness
 
-A **harness** runs model turns and can run on its own. Its **seat adapter** connects that program to a Workplace seat. The reference `Start` declaration (version 3) gives an ordinary `agent : none` seat a direct command, such as `command : ["/bin/sh"]`. A named agent chooses an adapter in its `run/START.typify`:
+A **harness** runs model turns and can run on its own. Its **seat adapter** connects that program to a Workplace seat. The reference `Start` declaration (version 4) gives an ordinary `agent : none` seat a direct command, such as `command : ["/bin/sh"]`. A named agent chooses an adapter in its `run/START.typify`:
 
 ```typify
 harness : local-base
@@ -26,7 +26,7 @@ The site's `programs/HARNESSES.typify` supplies the absolute path to the adapter
 local-base : ["/opt/base-model-harness/bin/workplace-adapt-raw", "--workplace-seat-v1", "--endpoint", "http://127.0.0.1:8080", "--max-tokens", "64"]
 ```
 
-Sites can share a catalog launch across seats and add role-specific values with an optional `arguments : ["one argument", "another"]` in each named seat’s `run/START.typify`. These strings follow the catalog’s fixed executable, API marker and any site-supplied arguments. An ordinary terminal supplies its full argv in its own `command` line. The packaged Claude adapter is an example of a shared launch. [Matrix office setup](handbook/Matrix-offices.md)
+Sites can share a catalog launch across seats and add role-specific values with an optional `arguments : ["one argument", "another"]` in each named seat’s `run/START.typify`. These strings follow the catalog’s fixed executable, API marker and any site-supplied arguments. An ordinary terminal supplies its full argv in its own `command` line. The packaged `claude`, `codex` and `agy` adapters launch each vendor’s own interactive CLI. Version 3 site declarations still accept their existing selectors and arguments. [Seat launches and credentials](handbook/Seat-launches-and-credentials.md) · [Matrix office setup](handbook/Matrix-offices.md)
 
 The executable's JSON descriptor lives beside it. The selected key, descriptor and invocation must agree. Each seat has exactly one start and runs in its first declared directory. Two seats of one kind can choose different harnesses, and two kinds can share an adapter. Kind-specific homes and runtime values are declared separately. Existing deployments that pin their own earlier declarations keep their launch syntax. [Write a seat adapter](handbook/Write-a-seat-adapter.md) · [Host declarations](../layers/Host.typify)
 

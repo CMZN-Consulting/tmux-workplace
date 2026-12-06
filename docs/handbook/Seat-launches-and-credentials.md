@@ -1,13 +1,21 @@
-An ordinary terminal declares `agent : none` and uses `command : ["/bin/sh"]`. A named agent using the version 3 Start declaration selects its harness with a line such as `harness : local-base`. The site supplies the dedicated adapter in `programs/HARNESSES.typify`. Its seat kind can select shared policies or a kept program home independently of that choice. [Write a seat adapter](Write-a-seat-adapter.md) · [Launch declarations](https://github.com/CMZN-Consulting/tmux-workplace/blob/main/docs/declarations.md)
+An ordinary terminal declares `agent : none` and uses `command : ["/bin/sh"]`. A named agent using Start version 3 or later selects its harness with a line such as `harness : local-base`. The site supplies the dedicated adapter in `programs/HARNESSES.typify`. Its seat kind can select shared policies or a kept program home independently of that choice. [Write a seat adapter](Write-a-seat-adapter.md) · [Launch declarations](https://github.com/CMZN-Consulting/tmux-workplace/blob/main/docs/declarations.md)
 
-A Claude seat can use the native terminal interface with the adapter included in the frame. The receiving site registers `workplace-adapt-claude` in its harness catalog. The seat supplies the role-specific flags as literal arguments:
+Start version 4 includes dedicated selectors for Claude Code, Codex CLI and Antigravity CLI. Each runs the installed CLI in the seat’s terminal. A site can register whichever adapters it uses in `programs/HARNESSES.typify`. Set the first argument of each row to the installed adapter’s absolute path.
 
 ```typify
-harness : claude
-arguments : ["-n", "Reviewer", "--model", "sonnet"]
+claude : ["/opt/tmux-workplace/adapters/claude/bin/workplace-adapt-claude", "--workplace-seat-v1"]
+codex : ["/opt/tmux-workplace/adapters/codex/bin/workplace-adapt-codex", "--workplace-seat-v1"]
+agy : ["/opt/tmux-workplace/adapters/agy/bin/workplace-adapt-agy", "--workplace-seat-v1"]
 ```
 
-The adapter starts the installed Claude CLI in the seat’s terminal and leaves interactive permission decisions to Claude. Its mail capability is manual. An idle process alone gives the carrier no evidence that the CLI has read a letter. [Write a seat adapter](Write-a-seat-adapter.md) · [Use the Matrix offices](Matrix-offices.md)
+For example, a Codex seat can open its interactive UI in read-only mode with this `run/START.typify`. A seat can omit the arguments line to use its CLI defaults.
+
+```typify
+harness : codex
+arguments : ["--sandbox", "read-only"]
+```
+
+Install the selected CLI on the seat’s `PATH`. Its native interface owns keyboard input and approval prompts. With these adapters, the operator can prompt the seat to check its mailbox. A process receipt confirms the launcher started. [Write a seat adapter](Write-a-seat-adapter.md) · [Use the Matrix offices](Matrix-offices.md)
 
 For an API-billed seat, include the Runtime layer, declare a view and place one authentication declaration in the seat's `RUNTIME.typify`. Supply the corresponding key in the operator-owned `.env` next to `workplace.json` or through the existing scoped `values.json`.
 

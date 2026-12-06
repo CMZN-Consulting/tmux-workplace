@@ -240,6 +240,30 @@ class HarnessSelection(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest))
         self.assertNotEqual(self.workplace("build", check=False).returncode, 0)
 
+    def test_packaged_native_adapters_share_a_site_with_the_direct_shell(self):
+        providers = {"alpha": "codex", "bravo": "agy", "charlie": "claude"}
+        expected = {"shell": ["/bin/sh"]}
+        catalog = []
+        for seat, provider in providers.items():
+            adapter = REPO / f"adapters/{provider}/bin/workplace-adapt-{provider}"
+            expected[seat] = [str(adapter), "--workplace-seat-v1"]
+            catalog.append(f"{provider} : {json.dumps(expected[seat])}\n")
+            self.start(seat).write_text(f"harness : {provider}\n")
+        self.catalog.write_text("".join(catalog))
+        self.assertEqual(self.plan(), expected)
+        manifest = json.loads((self.config / "PLAN/manifest.json").read_text())
+        self.assertEqual(len(manifest["adapters"]), len(providers))
+        for receipt in manifest["adapters"]:
+            self.assertEqual(receipt["harness"], providers[receipt["seat"][-1]])
+            self.assertEqual(
+                receipt["capabilities"],
+                {
+                    "mail": "manual",
+                    "readiness": "process",
+                    "approvals": "native",
+                },
+            )
+
     def test_invalid_or_duplicate_seat_arguments_are_refused(self):
         for source, reason in (
             ("arguments : [123]\n", "JSON list of strings"),
@@ -406,73 +430,87 @@ class HarnessSelection(unittest.TestCase):
                 self.plan(refused="E_PROGRAM_COUNT")
 
 
-class ClaudeAdapter(unittest.TestCase):
-    adapter = REPO / "adapters/claude/bin/workplace-adapt-claude"
+class NativeAdapters(unittest.TestCase):
+    providers = {
+        "claude": ("ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"),
+        "codex": ("OPENAI_API_KEY", "CODEX_HOME"),
+        "agy": ("GEMINI_API_KEY", "XDG_CONFIG_HOME"),
+    }
 
     def test_native_terminal_gets_exact_argv_and_keeps_its_process(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            stub = root / "claude"
-            stub.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, os, sys\n"
-                "from pathlib import Path\n"
-                "assert os.environ['CLAUDE_CONFIG_DIR'] == str(Path.cwd() / 'profile')\n"
-                "assert os.environ['ANTHROPIC_API_KEY'] == 'fixture'\n"
-                "assert len({os.ttyname(fd) for fd in (0,1,2)}) == 1\n"
-                "Path('receipt').write_text(json.dumps([os.getpid(), sys.argv[1:]]))\n"
-                "sys.exit(23)\n"
-            )
-            stub.chmod(0o755)
-            args = [
-                "-n",
-                "S Core (L0)",
-                "--tools",
-                "Read,Write",
-                "/core $(touch changed); $HOME",
-                "",
-                "λ",
-            ]
-            env = dict(
-                PATH=f"{root}:/usr/bin",
-                HOME=directory,
-                CLAUDE_CONFIG_DIR=str(root / "profile"),
-                ANTHROPIC_API_KEY="fixture",
-            )
-            master, slave = pty.openpty()
-            try:
-                with subprocess.Popen(
-                    [self.adapter, "--workplace-seat-v1", *args],
-                    cwd=root,
-                    env=env,
-                    stdin=slave,
-                    stdout=slave,
-                    stderr=slave,
-                ) as child:
-                    self.assertEqual(child.wait(timeout=10), 23)
-                    self.assertEqual(
-                        json.loads((root / "receipt").read_text()), [child.pid, args]
-                    )
-                self.assertFalse((root / "changed").exists())
-            finally:
-                os.close(master)
-                os.close(slave)
+        args = ["--model", "name with spaces", "$(touch changed); $HOME", "", "λ"]
+        for provider, (key, profile) in self.providers.items():
+            with (
+                self.subTest(provider=provider),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                self.check_launch(Path(directory), provider, key, profile, args)
+
+    def check_launch(self, root, provider, key, profile, args):
+        adapter = REPO / f"adapters/{provider}/bin/workplace-adapt-{provider}"
+        stub = root / provider
+        stub.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "from pathlib import Path\n"
+            "assert len({os.ttyname(fd) for fd in (0,1,2)}) == 1\n"
+            "Path('receipt').write_text(json.dumps([os.getpid(), sys.argv[1:], "
+            f"os.environ['HOME'], os.environ[{profile!r}], "
+            f"os.environ[{key!r}]]))\n"
+            "sys.exit(23)\n"
+        )
+        stub.chmod(0o755)
+        env = {
+            "PATH": f"{root}:/usr/bin",
+            "HOME": str(root),
+            profile: str(root / "profile"),
+            key: "fixture",
+        }
+        master, slave = pty.openpty()
+        try:
+            with subprocess.Popen(
+                [adapter, "--workplace-seat-v1", *args],
+                cwd=root,
+                env=env,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+            ) as child:
+                self.assertEqual(child.wait(timeout=10), 23)
+                self.assertEqual(
+                    json.loads((root / "receipt").read_text()),
+                    [
+                        child.pid,
+                        args,
+                        str(root),
+                        str(root / "profile"),
+                        "fixture",
+                    ],
+                )
+            self.assertFalse((root / "changed").exists())
+        finally:
+            os.close(master)
+            os.close(slave)
 
     def test_bad_marker_and_absent_cli_have_distinct_exits(self):
         with tempfile.TemporaryDirectory() as empty:
-            for args, code in (
-                ([], 2),
-                (["--wrong"], 2),
-                (["--workplace-seat-v1"], 127),
-            ):
-                with self.subTest(args=args):
-                    result = subprocess.run(
-                        [self.adapter, *args],
-                        env={"PATH": empty},
-                        cwd=empty,
-                        capture_output=True,
-                    )
-                    self.assertEqual(result.returncode, code)
+            for provider in self.providers:
+                adapter = REPO / f"adapters/{provider}/bin/workplace-adapt-{provider}"
+                for args, code in (
+                    ([], 2),
+                    (["--wrong"], 2),
+                    (["--workplace-seat-v1"], 127),
+                ):
+                    with self.subTest(provider=provider, args=args):
+                        result = subprocess.run(
+                            [adapter, *args],
+                            env={"PATH": empty},
+                            cwd=empty,
+                            capture_output=True,
+                            text=True,
+                        )
+                        self.assertEqual(result.returncode, code)
+                        self.assertIn(f"workplace-adapt-{provider}:", result.stderr)
 
 
 if __name__ == "__main__":

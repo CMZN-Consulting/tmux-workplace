@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "harness": "agy",
+  "capabilities": {
+    "mail": "manual",
+    "readiness": "process",
+    "approvals": "native"
+  }
+}

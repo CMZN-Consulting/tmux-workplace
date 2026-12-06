@@ -295,7 +295,7 @@ assemble() {
     def floor_words: ["key", "name", "houses", "enforced", "socket", "conf", "smallest"];
     if type != "object" then "workplace.json is not an object"
     else
-      (keys[] | select(IN("layers", "socket", "floors") | not) | "workplace.json holds \(.), which the loop does not read"),
+      (keys[] | select(IN("layers", "socket", "floors", "offices") | not) | "workplace.json holds \(.), which the loop does not read"),
       (if has("floors") and has("socket") then "workplace.json holds socket beside floors: with floors, each floor names its socket" else empty end),
       (if has("floors") | not then empty
        elif (.floors | type) != "array" or (.floors | length) == 0 or (.floors | all(type == "object") | not)
@@ -415,7 +415,7 @@ assemble() {
     [[ $content != *$'\r'* ]] || die "the program ${path#"$clone"/} has CR line ends, and the assembler does not convert them" 2
     programs+=("${path#"$clone"/}")
   done
-  ((${#programs[@]})) || die "$clone/programs holds no program" 2
+  ((${#programs[@]})) || jq -e '(.offices | type == "array") and (.offices | length > 0)' "$file" > /dev/null || die "$clone/programs holds no program" 2
   local conf
   from_root() {
     if [[ $clone == "$root" ]]; then
@@ -441,6 +441,13 @@ assemble() {
   mkdir -- "$into/tree" && cp -R -- "$clone/programs" "$into/tree/programs" || die "cannot copy the programs into $into/tree" 2
   printf '%s\n' "${root_lines[@]}" > "$into/tree/ROOT.typify" || die "cannot write the root program" 2
   local -a inputs
+  if jq -e 'has("offices")' "$file" > /dev/null; then
+    local -a office_inputs=()
+    python3 "$tool/libexec/office-exports.py" "$clone" "$into/tree/programs" > "$into/office-inputs" \
+      || die "cannot assemble office exports" 2
+    mapfile -d '' -t office_inputs < "$into/office-inputs"
+    programs+=("${office_inputs[@]}")
+  fi
   mapfile -d '' -t inputs < <(printf '%s\0' "${programs[@]}" | jq -R -s --raw-output0 'split("\u0000")[:-1] | sort[]')
   if ((${#floors[@]})); then
     inputs=(workplace.json "${layers[@]}" "${inputs[@]}" "${floor_confs[@]}")

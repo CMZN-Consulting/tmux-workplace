@@ -10,6 +10,8 @@ In `programs/WORKPLACE.typify`, declare `clearance-scale : turned` when using cl
 
 A flat kinds registry declares each name once, and a seat selects a registered kind or none. Native ensures and counts reject unknown, absent, duplicate and mixed selections. Kind shared places use ordinary view statements. A private program home is a separate declaration of the optional Homes layer, never a shared writable kind directory. The interface remains the six executable names server, session, window, pane, arrange and start. Provenance paths remain relative source addresses; they are never resource slots. The Structure body checks display-name uniqueness but does not independently reject different display names sharing a seat key; the frame retains its structural checks.
 
+Sites using the Foundation structure can [import a reusable office](offices.md).
+
 ## Choose a seat's harness
 
 A **harness** is the program that runs a model's turns in a seat. A site can name its launch command once and select that name in several seats. The reference Host layer offers two example names, `local-base` and `coding`. Supply the executable and arguments for each name you use in `programs/HARNESSES.typify`. These example paths belong to the site:

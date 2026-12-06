@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -107,12 +108,32 @@ def snapshot(config, clone):
             if path in layers or path == PurePosixPath("workplace.json") or path.parts[0] == "programs":
                 raise ValueError(f"tmux configuration overlaps another planner input: {path}")
             copy_source(fd, path, clone / path, placeholder=True)
+        exports = set()
+        offices = doc.get("offices", [])
+        if not isinstance(offices, list):
+            raise ValueError("workplace.json offices must be a list")
+        for office in offices:
+            source = office.get("source") if isinstance(office, dict) else None
+            if not isinstance(source, str) or not re.fullmatch(r"offices/[A-Za-z0-9][A-Za-z0-9_-]*", source):
+                raise ValueError("office source must be offices/KEY")
+            office_path = relative(source)
+            (clone / "offices").mkdir(exist_ok=True)
+            directory = os.open("offices", DIR, dir_fd=fd)
+            try:
+                package = os.open(office_path.name, DIR, dir_fd=directory)
+                try:
+                    copy_programs(package, clone / office_path)
+                finally:
+                    os.close(package)
+            finally:
+                os.close(directory)
+            exports.add(office_path)
         programs = os.open("programs", DIR, dir_fd=fd)
         try:
             copy_programs(programs, clone / "programs")
         finally:
             os.close(programs)
-        return layers
+        return layers, exports
     finally:
         os.close(fd)
 
@@ -237,9 +258,9 @@ def main():
             root = scratch / "host" / ("root" if relative_config.parts else config.name or "root")
             clone = root / relative_config
             source = scratch / "source"
-            layers = snapshot(config, source)
+            layers, exports = snapshot(config, source)
             for path, content in edits.items():
-                if path not in layers and (len(path.parts) < 2 or path.parts[0] != "programs"):
+                if path not in layers and (len(path.parts) < 2 or path.parts[0] != "programs") and not exports.intersection(path.parents):
                     raise ValueError(f"edit must address a declared layer or a program: {path}")
                 if content is None and not (source / path).is_file():
                     raise ValueError(f"no staged file to remove: {path}")

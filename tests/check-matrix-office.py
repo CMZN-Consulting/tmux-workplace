@@ -129,7 +129,7 @@ def verify(method, foundation, seats):
                 effort,
             ]
             if expected_role == "core":
-                fixed += ["--tools", "Read,Write"]
+                fixed += ["--tools", "Read,Write", "--"]
             if (
                 args[:-1] != fixed
                 or role != expected_role

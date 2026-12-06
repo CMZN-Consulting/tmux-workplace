@@ -4001,8 +4001,8 @@ t_store_lock() {
   # A fresh store: the first delivery starts from no head, and another floor's commit follows it.
   rm -rf -- "$run"
   check "unbuild" exit_is 0 wp unbuild
-  rm -rf -- "$store"
-  check "build again, which makes the store afresh" exit_is 0 wp build
+  mv -T -- "$s" "$scratch/previous-delivery-state"
+  check "build with a fresh state, including a new delivery counter and store" exit_is 0 wp build
   check "the store has no commit" test "$(store_commits)" = 0
   for f in "Lodge Ida/sent" "Harbor Keeper/in"; do printf '%s\n' x > "$store/$f/first-x.md"; done
   sgit add -- "Lodge Ida/sent/first-x.md" "Harbor Keeper/in/first-x.md"
@@ -6222,6 +6222,21 @@ t_comms_archive_settings() {
   check "a missing established archive is reported, never re-created empty" exit_is 1 wp build
   check "the missing archive was not silently recreated" test ! -e "$archive"
   mv -- "$archive.offline" "$archive"
+  printf 'pending bytes\n' > "$s/comms/Harbor Pilot/out/lost-registration.md"
+  mv -T -- "$s/mail" "$scratch/registered-archive"
+  (
+    umask 077
+    printf '%s\n' 'WORKPLACE_COMMS_DIR=new-archive' > "$clone/.env"
+  )
+  check "an explicit fresh path cannot open a new store after the registration is lost" exit_is 1 wp build
+  check "the refusal names the surviving delivery state" said "private delivery state exists but its archive is missing"
+  check "the alternate history was never created" test ! -e "$clone/new-archive"
+  check "the old queue still has exactly the original request" test "$(cat "$s/comms/Harbor Pilot/out/lost-registration.md")" = 'pending bytes'
+  check "the XDG override also preserves the original state" exit_is 1 env WORKPLACE_COMMS_DIR=@state "$BASH" "$loop" build
+  check "the state directory also requires the matching archive" said "private delivery state exists but its archive is missing"
+  check "no replacement registration was installed" test ! -e "$s/mail"
+  mv -T -- "$scratch/registered-archive" "$s/mail"
+  rm -- "$clone/.env"
   # A different state root sharing the same site directory cannot take its history.
   check "a second state root cannot claim the registered archive" exit_is 1 env XDG_STATE_HOME="$scratch/second-state" WORKPLACE_COMMS_DIR="$archive" "$BASH" "$loop" build
 }
@@ -6238,6 +6253,15 @@ t_comms_archive_floor_rebuild() {
   check "the newly published mail map reopens the initial archive" \
     test "$(jq -r '.store' "$clone/BUILD/shared/$(top_gen)/mail.json")" = "$clone/comms"
   check "status can inspect the published floors" exit_is 0 wp status
+  check "the floors unbuild" exit_is 0 wp unbuild
+  local s
+  s=$(state_of)
+  mv -T -- "$s/mail" "$scratch/saved-registration"
+  mv -T -- "$s/comms" "$scratch/saved-queues"
+  check "surviving floor journals also prevent accidental reinitialization" \
+    exit_is 1 env WORKPLACE_COMMS_DIR=spare "$BASH" "$loop" build
+  check "the builder identifies the surviving delivery state" said "private delivery state exists but its archive is missing"
+  check "the floor archive has no empty replacement" test ! -e "$clone/spare"
 }
 
 t_comms_archive_boundaries() {
@@ -6248,8 +6272,9 @@ t_comms_archive_boundaries() {
   check "the site plans" exit_is 0 wplan
   local s invalid
   s=$(state_of)
+  mkdir -- "$clone/offices"
   ln -s "$root" "$clone/outside"
-  for invalid in "$root/exposed" 'BUILD/history' 'PLAN/history' 'programs/history' '.git/history' 'outside/archive' '../elsewhere'; do
+  for invalid in "$root/exposed" 'BUILD/history' 'PLAN/history' 'programs/history' '.git/history' '.env' 'offices/review' 'outside/archive' '../elsewhere'; do
     check "the archive rejects an exposed, generated or aliased location: $invalid" \
       exit_is 1 env WORKPLACE_COMMS_DIR="$invalid" "$BASH" "$loop" build
   done

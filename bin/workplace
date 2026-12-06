@@ -1682,8 +1682,8 @@ mail_archive_path_ok() {
   if [[ $candidate == "$clone"/* ]]; then
     part=${candidate#"$clone"/}
     case ${part%%/*} in
-      BUILD | PLAN | .git | programs | layers)
-        warn "the mail archive must be separate from BUILD, PLAN, repository metadata and language sources"; return 1
+      BUILD | PLAN | .git | .env | .env.* | offices | programs | layers)
+        warn "the mail archive must be separate from BUILD, PLAN, repository metadata, site defaults and source packages"; return 1
         ;;
     esac
   fi
@@ -1724,7 +1724,8 @@ prepare_mail_archive() {
   [[ -z ${rebuild_floor-} ]] || {
     warn "build $rebuild_floor refuses: the plan holds mail and its store is missing; a whole build is needed"; return 1
   }
-  if [[ -d $state_dir/comms && -z $requested ]]; then
+  local -a floor_comms=("$state_dir"/floors/*/comms)
+  if [[ -e $state_dir/comms || -L $state_dir/comms ]] || ((${#floor_comms[@]})); then
     warn "private delivery state exists but its archive is missing; restore the matching archive before rebuilding"; return 1
   fi
   store=${requested:-$clone/comms}

@@ -36,6 +36,9 @@ def compose(site, destination):
     local_structure = structure_path.read_text() if structure_path.exists() else ""
     if local_structure and not local_structure.endswith("\n"):
         local_structure += "\n"
+    seen = set(
+        re.findall(rf"^office : ({KEY}) = ", local_structure, flags=re.MULTILINE)
+    )
     pieces = [local_structure]
     inputs = []
     for entry in imports:
@@ -73,14 +76,11 @@ def compose(site, destination):
         if {path.name for path in package.iterdir()} != {"STRUCTURE.typify", office}:
             raise ValueError(f"{package}: expected STRUCTURE.typify and {office}")
         subtree = package / office
-        if (
-            subtree.is_symlink()
-            or not subtree.is_dir()
-            or (destination / office).exists()
-        ):
-            raise ValueError(
-                f"{office}: missing, linked or already defined in this site"
-            )
+        if subtree.is_symlink() or not subtree.is_dir():
+            raise ValueError(f"{subtree}: expected an office directory")
+        if key in seen:
+            raise ValueError(f"{office}: office already defined in this site")
+        seen.add(key)
         inputs.append(fragment.relative_to(site))
         pieces.append("\n".join([lines[0] + " : " + floor, *lines[1:]]) + "\n")
 
@@ -99,6 +99,10 @@ def compose(site, destination):
                 if child.is_dir():
                     copy_tree(child)
                 elif child.suffix == ".typify":
+                    if target.exists():
+                        raise ValueError(
+                            f"{target.relative_to(destination)}: program already supplied by site or export"
+                        )
                     content = program(child)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(content.encode("utf-8"))

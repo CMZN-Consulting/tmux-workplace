@@ -1,0 +1,66 @@
+name: Verify a matrix office
+
+on:
+  workflow_call:
+    inputs:
+      method:
+        required: true
+        type: string
+      frame_commit:
+        required: true
+        type: string
+      seats:
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: matrices/${{ inputs.method }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: CMZN-Consulting/tmux-workplace
+          ref: ${{ inputs.frame_commit }}
+          path: frame
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: CMZN-Consulting/tmux-workplace-foundation
+          ref: f08d7c78c728d29bce77c73813c0d9df0defc278
+          path: foundation
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: CMZN-Consulting/typify
+          ref: 5631da6a18296fdaf2c0863822615d4495476915
+          path: typify
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.5"
+      - name: Install verified Racket and build Typify
+        run: |
+          curl -fsSL https://download.racket-lang.org/releases/9.3/installers/racket-9.3-x86_64-linux-buster.sh -o "$RUNNER_TEMP/racket.sh"
+          echo "30dc59d9b5af083eacf793253d35782c5231e8bfb7a7331fe32ccd9a41fd792f  $RUNNER_TEMP/racket.sh" | sha256sum --check --strict
+          sh "$RUNNER_TEMP/racket.sh" --create-dir --in-place --dest "$RUNNER_TEMP/racket"
+          echo "$RUNNER_TEMP/racket/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/racket/bin/raco" make typify/src/main.rkt
+      - name: Check method formatting and its imported programs
+        env:
+          METHOD: ${{ inputs.method }}
+          SEATS: ${{ inputs.seats }}
+          FORMATTER_TYPIFY_SOURCE: ${{ github.workspace }}/typify
+        run: |
+          cd "matrices/$METHOD"
+          bun install --frozen-lockfile
+          bun run format:check
+          cd "$GITHUB_WORKSPACE"
+          python3 frame/tests/check-matrix-office.py "matrices/$METHOD" foundation --seats "$SEATS"

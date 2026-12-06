@@ -61,8 +61,26 @@ class OfficeExports(unittest.TestCase):
         self.assertEqual((self.source / "STRUCTURE.typify").read_text(), FRAGMENT)
 
     def test_local_office_collision(self):
-        (self.tree / "OFFICE[review]").mkdir()
+        (self.tree / "STRUCTURE.typify").write_text(
+            LOCAL + "office : review = Existing : team\n"
+        )
         self.run_imports([self.entry], "already defined")
+
+    def test_site_policy_can_extend_imported_seat(self):
+        seat = self.tree / "OFFICE[review]/ROOM[desk]/SEAT[reviewer]"
+        seat.mkdir(parents=True)
+        local_file = seat / "RUNTIME.typify"
+        local_file.write_text("expect : EXAMPLE\n")
+        self.run_imports([self.entry])
+        self.assertEqual(local_file.read_text(), "expect : EXAMPLE\n")
+        self.assertTrue((seat / "run/START.typify").is_file())
+
+    def test_file_collision_preserves_local_program(self):
+        dest = self.tree / "OFFICE[review]/ROOM[desk]/SEAT[reviewer]/run/START.typify"
+        dest.parent.mkdir(parents=True)
+        dest.write_text('command : ["own"]\n')
+        self.run_imports([self.entry], "already supplied")
+        self.assertEqual(dest.read_text(), 'command : ["own"]\n')
 
     def test_repeated_import(self):
         self.run_imports([self.entry, self.entry], "already defined")

@@ -2669,8 +2669,8 @@ verify_build() {
     want[$name]=${line%%  *}
     [[ $name == shared/* ]] && shared_lines=$((shared_lines + 1))
   done <<< "${top%$'\n'}"
-  local old_adapter_frame=0
-  if [[ -z ${want[libexec/seat-adapters.py]+x} ]] && jq -e 'has("adapters") | not' "$b_pmanifest" > /dev/null 2>&1; then
+  local old_adapter_frame=0 adapter_reader=libexec/seat-adapters.py
+  if [[ -z ${want[$adapter_reader]+x} ]] && jq -e 'has("adapters") | not' "$b_pmanifest" > /dev/null 2>&1; then
     old_adapter_frame=1
   fi
   if [[ $b_layout == flat ]]; then

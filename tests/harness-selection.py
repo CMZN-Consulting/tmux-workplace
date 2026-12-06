@@ -302,9 +302,13 @@ class HarnessSelection(unittest.TestCase):
         path.unlink()
         self.plan(refused="missing or not executable")
 
-    def test_site_preflight_projects_destination_dependencies_without_opening_them(self):
+    def test_site_preflight_projects_destination_dependencies_without_opening_them(
+        self,
+    ):
         Path(self.base[0]).unlink()
-        programs = json.loads(self.workplace("plan", "--site-requirements").stdout)["programs"]
+        programs = json.loads(self.workplace("plan", "--site-requirements").stdout)[
+            "programs"
+        ]
         for program in ("python3", self.base[0], self.coding[0]):
             self.assertIn(program, programs)
 

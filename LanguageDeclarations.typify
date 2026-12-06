@@ -285,7 +285,7 @@ does : set-environment <office-key> <room-key> <seat-key> <variable> <text>
 end!
 
 declare : Harnesses
-version : 1
+version : 2
 file : programs/HARNESSES.typify
 optional!
 is : argv = /\[.+\]/
@@ -297,10 +297,14 @@ term : coding : argv
 form : coding : <argv>
 does : coding <argv>
 count : coding = 0..1
+term : claude : argv
+form : claude : <argv>
+does : claude <argv>
+count : claude = 0..1
 end!
 
 declare : Start
-version : 2
+version : 3
 file : programs/OFFICE[<office-key>]/ROOM[<room-key>]/SEAT[<seat-key>]/run/START.typify
 required!
 is : workplace-path = canonical-path | relative-path | "."
@@ -312,6 +316,16 @@ cell : panes = shadow
 primitive : start : office-key room-key seat-key workplace-path argv
 effect : start = external
 stage : start = 50
+is : argument-list = /\[.*\]/
+cell : named-selections = shadow
+cell : seat-arguments = shadow
+primitive : set-arguments : office-key room-key seat-key argument-list
+writes : set-arguments : seat-arguments = put 3
+effect : set-arguments = state
+ensure : set-arguments : named-agent = (bound named-selections <office-key> <room-key> <seat-key>)
+form : arguments : <argument-list>
+does : set-arguments <office-key> <room-key> <seat-key> <argument-list>
+count : set-arguments = 0..1
 cell : seat-adapters = shadow
 primitive : record-launch : office-key room-key seat-key text argv
 writes : record-launch : seat-adapters = put 3
@@ -324,6 +338,8 @@ form : harness : local-base
 does : launch (context Directories.select-kind) local-base (context Harnesses.local-base)
 form : harness : coding
 does : launch (context Directories.select-kind) coding (context Harnesses.coding)
+form : harness : claude
+does : launch (context Directories.select-kind) claude (context Harnesses.claude)
 count : launch = 1
 ensure : start : seat-declared = (bound panes <office-key> <room-key> <seat-key>)
 end!

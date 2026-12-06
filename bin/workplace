@@ -168,19 +168,26 @@ plan_report() {
 
 # Only sites with a named v1 adapter need the descriptor reader. Legacy editions and
 # ordinary terminals use the existing launch path. Never invoke adapter code here.
+plan_uses_adapters() {
+  jq -e '.state? as $s | $s != null and ($s|has("seat-adapters")) and (any($s["seat-adapters"][]?; .value[0] != "none") or (($s["seat-arguments"] // []) | length > 0))' "$1" > /dev/null
+}
+
 adapter_snapshot() {
   local plan=$1 view=$2
-  if ! jq -e 'any(.state["seat-adapters"][]?; .value[0] != "none")' "$plan" > /dev/null; then
+  if ! plan_uses_adapters "$plan"; then
     printf '%s\n' '[]'
     return
   fi
   python3 -I "$tool/libexec/seat-adapters.py" snapshot "$plan" "$view"
 }
 
+adapter_manifest() {
+  if [[ -n $run_floor && -f $f_gen/slice.json ]]; then printf '%s\n' "$f_gen/slice.json"; else printf '%s\n' "$b_pmanifest"; fi
+}
+
 verify_adapter_files() {
-  local seat_key=${1:-null} manifest=$b_pmanifest receipts
-  if [[ -n $run_floor && -f $f_gen/slice.json ]]; then manifest=$f_gen/slice.json; fi
-  receipts=$(jq -c --argjson seat "$seat_key" '[.adapters[]? | select($seat == null or .seat == $seat)]' "$manifest") || return 1
+  local seat_key=${1:-null} receipts
+  receipts=$(jq -c --argjson seat "$seat_key" '[.adapters[]? | select($seat == null or .seat == $seat)]' "$(adapter_manifest)") || return 1
   [[ $receipts == '[]' ]] || python3 -I "$build_dir/libexec/seat-adapters.py" verify <<< "$receipts"
 }
 
@@ -1119,10 +1126,12 @@ site_requirements() {
     versions=$(jq -c --arg env "$ENV_FLOOR" '. + {env:$env}' <<< "$versions")
   fi
   # Preflight probes installed programs on the site that will run its seats.
-  if jq -e 'any(.state["seat-adapters"][]?; .value[0] != "none")' "$work/plan.json" > /dev/null; then
+  if plan_uses_adapters "$work/plan.json"; then
     programs+=(python3)
+    local paths
     local -a adapters
-    mapfile -d '' -t adapters < <(jq --raw-output0 '[.state["seat-adapters"][] | select(.value[0] != "none") | .value[1] | fromjson | .[0]] | unique[]' "$work/plan.json")
+    paths=$(python3 -I "$tool/libexec/seat-adapters.py" requirements "$work/plan.json") || return 1
+    mapfile -d '' -t adapters < <(jq --raw-output0 '.[]' <<< "$paths")
     programs+=("${adapters[@]}")
   fi
   if jq -e 'any(.schedule[].term; .[0] == "floor")' "$work/plan.json" > /dev/null; then
@@ -1208,12 +1217,12 @@ cmd_plan() {
     | jq -R -s -c 'split("\u0000")[:-1] | [range(0; length; 2) as $i | {path: .[$i], sha256: .[$i + 1]}]')
   jq -n --arg root "$root" --arg name "$assembled_name" --arg reader "$version" --arg fold "$FOLD_DERIVATION" --arg root_rule "$assembled_root_rule" \
     --argjson inputs "$assembled_inputs" --argjson generated "$assembled_generated" \
-    --argjson map "$assembled_map" --argjson outputs "$out_json" --argjson adapters "$adapters" '
+    --argjson map "$assembled_map" --argjson outputs "$out_json" --slurpfile adapter_list /dev/stdin '
     {root: $root, name: $name, reader: $reader,
      derivations: {assembly: "whole-bodies-v1", "root-program": $root_rule,
                    "workplace-name": "sha256-path-prefix12-v1", fold: $fold},
      inputs: $inputs, generated: $generated, source_map: $map, outputs: $outputs}
-     + (if ($adapters | length) > 0 then {adapters:$adapters} else {} end)' > "$work/manifest.json" \
+     + (if ($adapter_list[0] | length) > 0 then {adapters:$adapter_list[0]} else {} end)' <<< "$adapters" > "$work/manifest.json" \
     || die "cannot write the manifest"
   trap '' INT TERM
   rm -rf -- "$plan_dir" && mkdir -- "$plan_dir" || die "cannot replace $plan_dir; run plan again" 2
@@ -2006,8 +2015,8 @@ generation_project_plan() {
   [[ -f $view ]] || view=/dev/null
   [[ ! -f $clone/workplace.json ]] || config=$clone/workplace.json
   jq -c --slurpfile binding "$tool/host/binding.json" --slurpfile view "$view" \
-    --slurpfile config "$config" --argjson conf "$conf" --argjson adapters "$adapters" --arg root "$root" --arg state "$state_dir" '
-    {plan:.,binding:$binding[0],view:($view[0] // {}),conf:$conf,adapters:$adapters,root:$root,state:$state,configuration:($config[0] // null)}' "$plan" \
+    --slurpfile config "$config" --argjson conf "$conf" --slurpfile adapter_list /dev/stdin --arg root "$root" --arg state "$state_dir" '
+    {plan:.,binding:$binding[0],view:($view[0] // {}),conf:$conf,adapters:$adapter_list[0],root:$root,state:$state,configuration:($config[0] // null)}' "$plan" <<< "$adapters" \
     | jq -c -L "$tool/libexec" --arg operation project -f "$tool/libexec/generations.jq"
 }
 
@@ -2224,7 +2233,7 @@ build_check_plan() {
   jq -r ' .labelled[] ' <<< "$alias_access_report"
   plan_report "$plan_dir/plan.json" "$tool/host/binding.json" "$tool/libexec/check.jq" "$view_file"
   adapters=$(adapter_snapshot "$plan_dir/plan.json" "$view_file") || die "build refuses a seat adapter"
-  jq -e --argjson actual "$adapters" '(.adapters // []) == $actual' "$manifest" > /dev/null \
+  jq -e --slurpfile actual /dev/stdin '(.adapters // []) == $actual[0]' "$manifest" <<< "$adapters" > /dev/null \
     || die "a seat adapter has changed since plan; run plan again"
   check_name "$manifest" || die "build refuses: the plan's workplace name is not the one its clone gives"
   if [[ $facts_member == none ]]; then
@@ -3811,7 +3820,11 @@ cmd_up_locked() {
   fi
   local run
   printf -v run 'workplace-%08x%08x' "$SRANDOM" "$SRANDOM"
-  jq -c '.tables' <<< "$report" > "$run_dir/tables.json"
+  # Keep the native catalog prefix and append only the arguments sealed for this seat and generation.
+  jq -c --slurpfile m "$(adapter_manifest)" '
+    [$m[0].adapters[]? | select(has("arguments")) | {key:(.seat|tojson),value:.arguments}] as $tails
+    | .tables + (if ($tails|length)>0 then {adapterArguments:($tails|from_entries)} else {} end)' \
+    <<< "$report" > "$run_dir/tables.json" || die "cannot prepare the sealed seat arguments"
   mkdir -- "$run_dir/seats" || die "cannot make $run_dir/seats"
   state=$(jq -n -c --arg root "$root" --arg clone "$clone" --arg build "$build_dir" --arg run "$run" --arg bash "$BASH" \
     --arg socket "$socket" --arg tmuxdir "$tmux_dir" --arg tmuxdefault "$tmux_default" --argjson programs "$program_slots" \

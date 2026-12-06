@@ -2,6 +2,7 @@
 
 import json
 import os
+import pty
 import shutil
 import subprocess
 import tempfile
@@ -141,8 +142,9 @@ class HarnessSelection(unittest.TestCase):
         self.catalog.write_text(
             f"local-base : {json.dumps(self.base[:2] + local)}\ncoding : {json.dumps(self.coding[:2] + coding)}\n"
         )
+        self.start("alpha").write_text('harness : local-base\narguments : ["27"]\n')
         expected = {
-            "alpha": local,
+            "alpha": [*local, "27"],
             "bravo": coding,
             "charlie": local,
             "shell": ["/bin/sh"],
@@ -203,6 +205,54 @@ class HarnessSelection(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertEqual(observed, expected)
+
+    def test_distinct_literal_options_are_sealed_for_seats_sharing_claude(self):
+        executable = REPO / "adapters/claude/bin/workplace-adapt-claude"
+        base = [str(executable), "--workplace-seat-v1", "--model", "sonnet"]
+        self.catalog.write_text(self.catalog_text + f"claude : {json.dumps(base)}\n")
+        options = [
+            "-n",
+            "S Core (L0)",
+            "--tools",
+            "Read,Write",
+            "/core $HOME; $(date)",
+            "",
+            "λ",
+        ]
+        self.start("alpha").write_text(
+            f"harness : claude\narguments : {json.dumps(options)}\n"
+        )
+        self.start("charlie").write_text("arguments : []\nharness : claude\n")
+        plan = self.plan()
+        self.assertEqual(plan["alpha"], base)
+        self.assertEqual(plan["charlie"], base)
+        manifest_path = self.config / "PLAN/manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        receipts = {entry["seat"][-1]: entry for entry in manifest["adapters"]}
+        self.assertEqual(receipts["alpha"]["arguments"], options)
+        self.assertNotIn("arguments", receipts["charlie"])
+        self.assertEqual(receipts["alpha"]["path"], str(executable))
+        self.assertEqual(
+            receipts["alpha"]["capabilities"],
+            dict(mail="manual", readiness="process", approvals="native"),
+        )
+        receipts["alpha"]["arguments"][0] = "changed"
+        manifest_path.write_text(json.dumps(manifest))
+        self.assertNotEqual(self.workplace("build", check=False).returncode, 0)
+
+    def test_invalid_or_duplicate_seat_arguments_are_refused(self):
+        for source, reason in (
+            ("arguments : [123]\n", "JSON list of strings"),
+            ("arguments : [bad]\n", "JSON list of strings"),
+            ('arguments : ["bad\\u0000arg"]\n', "without NUL"),
+            ("arguments : []\narguments : []\n", "E_PROGRAM_COUNT"),
+        ):
+            with self.subTest(source=source):
+                self.start("alpha").write_text("harness : local-base\n" + source)
+                self.plan(refused=reason)
+        self.start("alpha").write_text("harness : local-base\n")
+        self.start("shell").write_text('command : ["/bin/sh"]\narguments : []\n')
+        self.plan(refused="E_ENSURE")
 
     def test_site_can_add_its_own_name(self):
         # Extend only the fixture site's declarations and program.
@@ -354,6 +404,75 @@ class HarnessSelection(unittest.TestCase):
             with self.subTest(source=source):
                 self.start("alpha").write_text(source)
                 self.plan(refused="E_PROGRAM_COUNT")
+
+
+class ClaudeAdapter(unittest.TestCase):
+    adapter = REPO / "adapters/claude/bin/workplace-adapt-claude"
+
+    def test_native_terminal_gets_exact_argv_and_keeps_its_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stub = root / "claude"
+            stub.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "from pathlib import Path\n"
+                "assert os.environ['CLAUDE_CONFIG_DIR'] == str(Path.cwd() / 'profile')\n"
+                "assert os.environ['ANTHROPIC_API_KEY'] == 'fixture'\n"
+                "assert len({os.ttyname(fd) for fd in (0,1,2)}) == 1\n"
+                "Path('receipt').write_text(json.dumps([os.getpid(), sys.argv[1:]]))\n"
+                "sys.exit(23)\n"
+            )
+            stub.chmod(0o755)
+            args = [
+                "-n",
+                "S Core (L0)",
+                "--tools",
+                "Read,Write",
+                "/core $(touch changed); $HOME",
+                "",
+                "λ",
+            ]
+            env = dict(
+                PATH=f"{root}:/usr/bin",
+                HOME=directory,
+                CLAUDE_CONFIG_DIR=str(root / "profile"),
+                ANTHROPIC_API_KEY="fixture",
+            )
+            master, slave = pty.openpty()
+            try:
+                with subprocess.Popen(
+                    [self.adapter, "--workplace-seat-v1", *args],
+                    cwd=root,
+                    env=env,
+                    stdin=slave,
+                    stdout=slave,
+                    stderr=slave,
+                ) as child:
+                    self.assertEqual(child.wait(timeout=10), 23)
+                    self.assertEqual(
+                        json.loads((root / "receipt").read_text()), [child.pid, args]
+                    )
+                self.assertFalse((root / "changed").exists())
+            finally:
+                os.close(master)
+                os.close(slave)
+
+    def test_bad_marker_and_absent_cli_have_distinct_exits(self):
+        with tempfile.TemporaryDirectory() as empty:
+            for args, code in (
+                ([], 2),
+                (["--wrong"], 2),
+                (["--workplace-seat-v1"], 127),
+            ):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [self.adapter, *args],
+                        env={"PATH": empty},
+                        cwd=empty,
+                        capture_output=True,
+                    )
+                    self.assertEqual(result.returncode, code)
 
 
 if __name__ == "__main__":

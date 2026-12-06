@@ -61,7 +61,13 @@ def inspect(path, name):
     }
 
 
-def snapshot(plan, view):
+def literal_argv(arguments):
+    return isinstance(arguments, list) and all(
+        isinstance(word, str) and "\x00" not in word for word in arguments
+    )
+
+
+def selected_launches(plan):
     selections = {
         tuple(row["key"]): row["value"] for row in plan["state"]["seat-adapters"]
     }
@@ -75,9 +81,22 @@ def snapshot(plan, view):
         raise ValueError(
             "adapter selections must cover exactly the planned seat starts"
         )
-    views = {tuple(row["seat"]): row for row in view.get("seats", [])}
-    receipts = []
-    packages = {}
+    tails = {}
+    for row in plan["state"].get("seat-arguments", []):
+        seat = tuple(row["key"])
+        if seat not in selections or selections[seat][0] == "none":
+            raise ValueError(f"{'/'.join(seat)}: arguments require a named adapter")
+        if seat in tails or len(row["value"]) != 1:
+            raise ValueError(f"{'/'.join(seat)}: expected one seat argument list")
+        try:
+            tail = json.loads(row["value"][0])
+        except (ValueError, TypeError):
+            tail = None
+        if not literal_argv(tail):
+            raise ValueError(
+                f"{'/'.join(seat)}: arguments must be a JSON list of strings without NUL"
+            )
+        tails[seat] = tail
     for seat, (name, arguments) in sorted(selections.items()):
         if starts[seat] != arguments:
             raise ValueError(
@@ -87,9 +106,8 @@ def snapshot(plan, view):
             continue
         argv = json.loads(arguments)
         if (
-            not isinstance(argv, list)
+            not literal_argv(argv)
             or len(argv) < 2
-            or not all(isinstance(arg, str) and "\x00" not in arg for arg in argv)
             or not argv[0].startswith("/")
             or any(part in ("", ".", "..") for part in argv[0].split("/")[1:])
             or argv[1] != "--workplace-seat-v1"
@@ -98,7 +116,15 @@ def snapshot(plan, view):
                 f"{'/'.join(seat)}: harness {name!r} requires an absolute adapter path"
                 ' followed by "--workplace-seat-v1"'
             )
-        key = (argv[0], name)
+        yield seat, name, argv[0], tails.get(seat, [])
+
+
+def snapshot(plan, view):
+    views = {tuple(row["seat"]): row for row in view.get("seats", [])}
+    receipts = []
+    packages = {}
+    for seat, name, path, tail in selected_launches(plan):
+        key = (path, name)
         if key not in packages:
             packages[key] = inspect(*key)
         receipt = packages[key]
@@ -109,13 +135,18 @@ def snapshot(plan, view):
             raise ValueError(
                 f"{'/'.join(seat)}: manual adapter mail conflicts with an automatic wake or notice"
             )
-        receipts.append(dict(receipt, seat=list(seat)))
+        per_seat = dict(receipt, seat=list(seat))
+        if tail:
+            per_seat["arguments"] = tail
+        receipts.append(per_seat)
     return receipts
 
 
 def verify(receipts):
     packages = {}
     for expected in receipts:
+        if not literal_argv(expected.pop("arguments", [])):
+            raise ValueError("invalid sealed seat arguments")
         key = (expected["path"], expected["harness"])
         if key not in packages:
             packages[key] = inspect(*key)
@@ -132,6 +163,11 @@ if __name__ == "__main__":
             with open(sys.argv[3], "rb") as f:
                 view = json.loads(f.read() or b"{}")
             print(json.dumps(snapshot(plan, view), sort_keys=True))
+        elif sys.argv[1] == "requirements":
+            plan = json.loads(Path(sys.argv[2]).read_bytes())
+            print(
+                json.dumps(sorted({path for _, _, path, _ in selected_launches(plan)}))
+            )
         elif sys.argv[1] == "verify":
             verify(json.load(sys.stdin))
         else:

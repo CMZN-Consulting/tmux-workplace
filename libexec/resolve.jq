@@ -101,7 +101,7 @@ $b[0] as $binding
     | $binding.tables[$s.view] as $vspec
     | $binding.tables[$s.environment] as $espec
     | {name: $name, key: $k, directory: $directory,
-       command: (view_args($vspec; $k; $directory; $st) + $argv),
+       command: (view_args($vspec; $k; $directory; $st) + $argv + ($tables.adapterArguments[$k|tojson] // [])),
        environment: ([($tables[$espec.cell] // [])[] | select(.key[0:3] == $k) | [.key[3], .value[0]]]
                      + (if ([($tables[$vspec.cell] // [])[] | select(.key[0:3] == $k)] | length) > 0
                         then [after_rows($vspec; $st)[]

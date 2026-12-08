@@ -1,6 +1,6 @@
 # Preview a Typify edit
 
-The optional `bin/workplace-preview` accepts a configuration checkout and one JSON request on standard input. It requires Python 3, the frame's planning dependencies and the Typify reader. Set `TYPIFY_PREVIEW_READER` to an absolute executable to select a reader explicitly. If `WORKPLACE_ROOT` is empty or unset, the preview treats the checkout's parent as the root. With an explicit root, the checkout must be at or below it and retains that relative position in the preview.
+The optional `bin/workplace-preview` accepts a configuration checkout and one JSON request on standard input. It requires Python 3.9 or newer, the frame's planning dependencies and the Typify reader. Set `TYPIFY_PREVIEW_READER` to an absolute executable to select a reader explicitly. If `WORKPLACE_ROOT` is empty or unset, the preview treats the checkout's parent as the root. With an explicit root, the checkout must be at or below it and retains that relative position in the preview.
 
 ```sh
 bin/workplace-preview "$WORKPLACE_CONFIG" <<'JSON'

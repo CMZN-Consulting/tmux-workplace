@@ -1,6 +1,6 @@
 # SSH key and grant declarations
 
-The optional SSH body records two state-effect terms. It reads no private key, loads no agent and opens no socket. Its contract follows definition5.66, the amendments of5.69 and K1 of5.79.
+The optional SSH body records two state-effect terms. It reads no private key, loads no agent and opens no socket. Its contract follows definition 5.66, the amendments of 5.69 and K1 of 5.79.
 
 | Source file                                   | Form                                                      | Recorded term                      |
 | --------------------------------------------- | --------------------------------------------------------- | ---------------------------------- |
@@ -36,7 +36,7 @@ The auxiliary shadow cells are bookkeeping only. No native count guard or confli
 
 Identity selection and an SSH grant are different declarations. The SSH body does not add an Identity key to make a grant work. Selection, conflicts, visibility and cryptographic checks are frame obligations, not stronger claims established by a native formation check.
 
-Build reads files outside every seat view. Under5.69 it checks a file once and reads it again for each seat load, retaining nothing between those reads. It validates a regular, usable, non-passphrase file and the supported key kind: ed25519, RSA of at least 2048 bits or ECDSA on the three NIST curves. Smaller RSA, security-key files and other kinds are refused. It loads through a temporary batch agent, then ends that agent. The serving agent is separate and cannot run in batch mode. Public files are exposed under `ssh/NAME.pub`; no private bytes belong in BUILD or a seat's visible files.
+Build reads files outside every seat view. Under 5.69 it checks a file once and reads it again for each seat load, retaining nothing between those reads. It validates a regular, usable, non-passphrase file and the supported key kind: ed25519, RSA of at least 2048 bits or ECDSA on the three NIST curves. Smaller RSA, security-key files and other kinds are refused. It loads through a temporary batch agent, then ends that agent. The serving agent is separate and cannot run in batch mode. Public files are exposed under `ssh/NAME.pub`; no private bytes belong in BUILD or a seat's visible files.
 
 Those are implementation obligations, not actions of this source. Independent build/socket tests must establish loading, permitted signatures and listing, refused mutations, public-name/fingerprint metadata, status and why provenance. Tests use their own generated keys; they do not read a user's keys.
 

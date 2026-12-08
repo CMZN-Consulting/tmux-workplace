@@ -58,7 +58,7 @@ cd tmux-workplace
 bin/workplace doctor
 ```
 
-Every line it prints should start with `ok`. Most of them name a program and its version, as in `ok      tmux 3.8`. A line that starts with `absent` names something that is missing and says what that stops. One such line may name "a user manager": it matters only for plans that send their records to the system's own log, which the examples below do not. Check the reader on its own:
+Every line it prints should start with `ok`. Most of them name a program and its version, as in `ok      tmux 3.8`. A line that starts with `absent` names something that is missing and says what that stops. One such line may name "a user manager": it matters only for plans that send their records to the system's own log, which the examples below do not. `doctor` does not check `typify` (checked later by `plan`) or `ssh-keygen` and `ssh-add` (checked later by `build`). Check the reader on its own:
 
 ```sh
 typify --version

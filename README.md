@@ -58,7 +58,7 @@ cd tmux-workplace
 bin/workplace doctor
 ```
 
-Every line it prints should start with `ok`. Most of them name a program and its version, as in `ok      tmux 3.8`. A line that starts with `absent` names something that is missing and says what that stops. One such line may name "a user manager": it matters only for plans that send their records to the system's own log, which the examples below do not. `doctor` does not check `typify` (checked later by `plan`) or `ssh-keygen` and `ssh-add` (checked later by `build`). Check the reader on its own:
+Lines for installed tools start with `ok` and usually name the program and its version, as in `ok      tmux 3.8`. A line that starts with `absent` names something that is missing and says what that stops. One such line may name "a user manager": it matters only for plans that send their records to the system's own log, which the examples below do not. On an ordinary host, `doctor` may also print `note` lines without failing: `note    TIOCSTI is on: a seat started by hand with exec can push input into the terminal that started it` (when `/proc/sys/dev/tty/legacy_tiocsti` is not `0`), `note    the kernel does not say whether TIOCSTI is on` (when that kernel file is absent), or `note    no runtime directory /run/user/$EUID: the agents' sockets stand in the key homes, and a workplace's name may be at most … bytes` (when `/run/user/$EUID` does not exist). A line starting with `old`, `missing`, `unknown` or `refused` names a check that failed. `doctor` does not check `typify` (checked later by `plan`) or `ssh-keygen` and `ssh-add` (checked later by `build`). Check the reader on its own:
 
 ```sh
 typify --version

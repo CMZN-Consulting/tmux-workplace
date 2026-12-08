@@ -1,6 +1,6 @@
 # Tmux Workplace
 
-[Operator handbook](docs/handbook/Home.md) · [Write a seat adapter](https://github.com/CMZN-Consulting/tmux-workplace/wiki/Write-a-seat-adapter) · [Office imports](docs/offices.md) · [Mail and rebuilds](docs/comms.md)
+[Operator handbook](docs/handbook/Home.md) · [Write a seat adapter](docs/handbook/Write-a-seat-adapter.md) · [Office imports](docs/offices.md) · [Mail and rebuilds](docs/comms.md)
 
 Picture five programs on one computer, each running in a terminal window of its own. They might be AI coding assistants, or scripts, or programs that people type commands into. Three of them have the made-up names Harbor Pilot, Harbor Watch and Harbor Keeper. Here is how their day goes.
 

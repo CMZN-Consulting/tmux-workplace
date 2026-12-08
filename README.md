@@ -255,7 +255,7 @@ It names the twenty-three files of `BUILD` that it removes, then the key homes t
 unbuild: the state directory …/state/workplace/config-3461cbd94fbf is kept, with everything in it but the key homes: carrier.lock, comms, homes, homes.json, mail, records, values.json
 ```
 
-What stays on the disk, then: the description and its `PLAN` in `config`, the delivered letters and their Git history in `config/comms`, the kept record of the two terminals in its `records`, the values you wrote, the folders and stand-ins that you made, and `public/note-from-pilot`, the one file that a seat was allowed to make. What is gone: the terminals, the helpers, `BUILD` and the keys that were made for the seats. The example lives in one directory, so this removes all of it:
+What stays on the disk, then: the description and its `PLAN` in `config`, the delivered letters and their Git history in `config/comms`, the kept record of the two terminals in its `records`, the values you wrote, the folders and stand-ins that you made, and `public/note-from-pilot`, the file that Harbor Pilot's probe created under `public`. What is gone: the terminals, the helpers, `BUILD` and the keys that were made for the seats. The example lives in one directory, so this removes all of it:
 
 ```sh
 rm -rf "$example_root"

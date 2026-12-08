@@ -315,7 +315,7 @@ The optional `bin/workplace-mail` sends one mail from a seat's mailbox, run by t
 - GNU `env` with `--default-signal` (coreutils 8.31 or later) when the process starting a changing command already ignores `SIGPIPE`. The frame restores normal pipe handling for child processes before it starts them;
 - bubblewrap, only when a seat has a view, on a Linux host with unprivileged user namespaces;
 - the reader, `typify` on the path, for `plan` alone (no Racket installation is needed);
-- Python 3 (3.9 or later for site preflight), used by `bin/workplace` for seat adapters, office exports, and site preflight, and by `bin/workplace-preview`;
+- Python 3 (3.9 or later for site preflight and `bin/workplace-preview`), used by `bin/workplace` for seat adapters, office exports, and site preflight, and by `bin/workplace-preview`;
 - GnuPG 2.4.4 or later (`gpg`, `gpg-agent`, `gpgconf`, `gpg-connect-agent`), with `setsid` and `base64`, only when a seat holds a key. Each such seat gets a key made at every build. In its view it signs and authenticates through its agent's restricted socket, and never sees its private key;
 - OpenSSH's `ssh-keygen` and `ssh-add`, only when the plan grants an ssh key. `build` checks the key's file and loads it into the agent of each seat it is granted to, and the seat is shown the key's public file alone;
 - GNU `env` with `-S`, coreutils 8.30 or later, only when a seat expects a value given at run time. The values stand in the workplace's `values.json` in its state directory, which the person who runs the workplace writes with mode 0600, and no value is ever printed or put on a command line;

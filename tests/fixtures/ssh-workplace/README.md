@@ -1,6 +1,6 @@
 # W4 workplace example
 
-This five-seat workplace uses the ten shared declaration layers. With the released Typify reader on your `PATH`, run the following commands from the frame checkout. The destination is a new, disposable directory. Planning writes `PLAN/plan.json` and `PLAN/view.json`.
+This five-seat workplace combines five current shared declaration layers (`Structure`, `Access`, `Agents`, `Identity`, `SSH`) with the inherited fixture layers (including `reader-workplace`'s `Start` v1 `Host.typify` for its direct-command fixture seats). With the released Typify reader on your `PATH`, run the following commands from the frame checkout. The destination is a new, disposable directory. Planning writes `PLAN/plan.json` and `PLAN/view.json`.
 
 ```sh
 example_root=$(mktemp -d)

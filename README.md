@@ -35,7 +35,7 @@ You run one command at a time. Each reads or writes a folder next to the descrip
 
 1. `plan`: the reader checks the description, and 🏢 works out what every seat may see. That result, the plan, goes into a folder called `PLAN` (you will see it in the first example).
 2. `build`: 🏢 checks the plan against your computer (do the folders exist, are the keys there) and writes a folder called `BUILD` (you will see it in the second).
-3. `up`: 🏢 starts the terminals, the seats' programs and the small background programs that go with them: one for each key, and one, called the carrier, that delivers letters.
+3. `up`: 🏢 starts the terminals, the seats' programs and the small background programs that go with them: one for each seat that holds a key, and one, called the carrier, that delivers letters.
 4. `status`: 🏢 says whether everything it started is still there.
 5. `down`: 🏢 stops what `up` started. `unbuild` then removes `BUILD`.
 

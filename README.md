@@ -286,7 +286,7 @@ bin/workplace doctor
 - `build` checks `PLAN/` in the configuration's clone against its sources and against the machine, then writes `BUILD/`.
 - From the frame checkout on HQ, `build --check-sites sites.json` checks the requirements of every site in an inventory. [Check sites from HQ](docs/sites.md)
 - `up` starts a verified build and never builds. Enforced floors and configurations without floors retain no-new-privileges. An unenforced floor needs a plain caller and starts its server and seats with ordinary user privileges; its agents, carrier and record keepers retain no-new-privileges.
-- A pane's command is `workplace exec SEAT`. The same command run by hand gives a seat its view and its environment in any terminal.
+- A pane's command is `workplace exec SEAT`. The same command run by hand gives a seat of a running workplace (one that is already `up`) its view and its environment in the current terminal. When `TIOCSTI` is on, a seat started by hand with `exec` can push input into the terminal that started it.
 - `down` removes what `up` made and nothing else. `unbuild` then removes `BUILD` and the build's key homes, and keeps the rest of the workplace's state directory.
 - A seat whose program has ended keeps its pane, dead, until `restart` starts it again in that pane, as `up` started it, or the workplace goes down.
 - Each floor has its own server and configuration. Run sockets live in the clone's `BUILD/RUN`; an unenforced `tmux-default` floor uses the caller's default socket. A foreign server there is refused without changes. Every later call uses the recorded socket path. `status` prints the attach command.

@@ -249,7 +249,7 @@ You see one line for each thing it undoes, newest first: `undo session/orchard: 
 bin/workplace unbuild
 ```
 
-It names the twenty files of `BUILD` that it removes, then the key homes that it removes (`unbuild: removed the key homes in …, 4 homes, …`), and last says which part of the state directory it keeps:
+It names the twenty-three files of `BUILD` that it removes, then the key homes that it removes (`unbuild: removed the key homes in …, 4 homes, …`), and last says which part of the state directory it keeps:
 
 ```text
 unbuild: the state directory …/state/workplace/config-3461cbd94fbf is kept, with everything in it but the key homes: carrier.lock, comms, homes, homes.json, mail, records, values.json
